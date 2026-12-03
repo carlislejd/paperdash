@@ -44,6 +44,7 @@ $handoff$;
 
 
 REVOKE ALL PRIVILEGES ON TABLE
+  :"app_schema".paperdash_rankings_taps,
   :"app_schema".paperdash_snapshots,
   :"app_schema".paperdash_wallet_watches,
   :"app_schema".paperdash_trade_observations,
@@ -102,6 +103,7 @@ DECLARE
   schema_name text := current_setting('paperdash.handoff_schema');
 BEGIN
   FOREACH table_name IN ARRAY ARRAY[
+    'paperdash_rankings_taps',
     'paperdash_snapshots',
     'paperdash_wallet_watches',
     'paperdash_trade_observations',
@@ -208,6 +210,9 @@ GRANT UPDATE(next_run) ON TABLE
   :"app_schema".paperdash_history_jobs,
   :"app_schema".paperdash_history_corrections
   TO :"api_role";
+
+GRANT SELECT(tap_id,tap_day,opened_wallet), INSERT(tap_id,opened_wallet), UPDATE(opened_wallet)
+  ON TABLE :"app_schema".paperdash_rankings_taps TO :"api_role";
 
 -- Viewers can request a bounded watch but cannot change collector scheduling.
 GRANT INSERT(address,watch_until) ON TABLE

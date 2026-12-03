@@ -1,5 +1,5 @@
 # Paperdash production topology. Keep identical to infra/render.blueprint.yaml (CI checks this).
-# $505/month fixed INCLUDING the separately selected $25 Pro workspace.
+# $300/month fixed INCLUDING the separately selected $25 Pro workspace.
 # Launch budget is $1,000/month including variable egress; see docs/LAUNCH_CAPACITY.md.
 # Egress, external archives, taxes and optional future chain RPC cost extra.
 # Oregon is provisional: benchmark upstream/audience latency before creation.
@@ -51,8 +51,8 @@ services:
     runtime: node
     repo: https://github.com/carlislejd/paperdash
     region: oregon
-    plan: 2c-4g
-    numInstances: 3
+    plan: 1c-2g
+    numInstances: 2
     buildCommand: npm ci --include=dev && npm run build:api
     preDeployCommand: npm run db:migrate
     startCommand: npm run start:api

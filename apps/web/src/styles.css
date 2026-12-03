@@ -1772,3 +1772,24 @@ button svg {
     gap: 8px;
   }
 }
+
+.paper-rankings-shortcut {
+  display: none;
+}
+@media (max-width: 650px) {
+  .paper-rankings-shortcut {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    min-height: 44px;
+    padding: 0 2px;
+    border: 0;
+    border-bottom: 1px solid var(--line);
+    background: transparent;
+    color: var(--ink);
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+  }
+}

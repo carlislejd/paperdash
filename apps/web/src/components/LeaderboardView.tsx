@@ -72,11 +72,12 @@ function TradedAssets({ instruments }: { instruments?: number[] | null }) {
 }
 
 export function LeaderboardView({
-  onWallet,
+  metric, setMetric, onWallet,
 }: {
+  metric: LeaderboardResponse["metric"];
+  setMetric: (metric: LeaderboardResponse["metric"]) => void;
   onWallet: (address: string) => void;
 }) {
-  const [metric, setMetric] = useState<LeaderboardResponse["metric"]>("pnl");
   const [paperWindow, setPaperWindow] = useState<"all" | "24h">("all");
   const [page, setPage] = useState(0);
   const { data, error, loading, refresh } = useAnalytics<LeaderboardResponse>(

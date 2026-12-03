@@ -89,6 +89,7 @@ export interface StreamRecord {
 }
 export interface Store {
   kind: "postgres" | "local";
+  recordRankingsTap(tapId: string, openedWallet: boolean): Promise<void>;
   history: HistoryStore;
   analytics: AnalyticsStore;
   positionMetrics: PositionMetricsStore;
@@ -115,6 +116,7 @@ export interface Store {
 }
 
 const PG_SCHEMA = `
+CREATE TABLE IF NOT EXISTS paperdash_rankings_taps (tap_id uuid PRIMARY KEY, tap_day date NOT NULL DEFAULT ((now() AT TIME ZONE 'UTC')::date), opened_wallet boolean NOT NULL);
 CREATE TABLE IF NOT EXISTS paperdash_snapshots (key text PRIMARY KEY, payload jsonb NOT NULL, received_at bigint NOT NULL);
 CREATE TABLE IF NOT EXISTS paperdash_trade_observations (id text PRIMARY KEY, payload jsonb NOT NULL, source_at bigint NOT NULL, received_at bigint NOT NULL);
 CREATE INDEX IF NOT EXISTS paperdash_trade_time ON paperdash_trade_observations (source_at DESC);
@@ -275,6 +277,14 @@ export async function createStore(
     });
     return {
       kind: "postgres",
+      async recordRankingsTap(tapId, openedWallet) {
+        await pool.query(
+          `INSERT INTO paperdash_rankings_taps (tap_id, opened_wallet) VALUES ($1, $2)
+           ON CONFLICT (tap_id) DO UPDATE SET opened_wallet = TRUE
+           WHERE EXCLUDED.opened_wallet AND NOT paperdash_rankings_taps.opened_wallet`,
+          [tapId, openedWallet],
+        );
+      },
       history,
       analytics: createPgAnalytics(pool),
       following: createPgFollowing(pool),
@@ -471,6 +481,7 @@ export async function createStore(
   const path = join(dataDir, "paperdash.sqlite");
   const db = new DatabaseSync(options.memory ? ":memory:" : path);
   db.exec(`PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000;
+    CREATE TABLE IF NOT EXISTS rankings_taps (tap_id TEXT PRIMARY KEY, tap_day TEXT NOT NULL DEFAULT CURRENT_DATE, opened_wallet INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS snapshots (key TEXT PRIMARY KEY,payload TEXT NOT NULL,received_at INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS trade_observations (id TEXT PRIMARY KEY,payload TEXT NOT NULL,source_at INTEGER NOT NULL,received_at INTEGER NOT NULL);
     CREATE INDEX IF NOT EXISTS trade_time ON trade_observations(source_at DESC);
@@ -508,6 +519,14 @@ export async function createStore(
   }
   return {
     kind: "local",
+    async recordRankingsTap(tapId, openedWallet) {
+      await writable();
+      db.prepare(
+        `INSERT INTO rankings_taps (tap_id, opened_wallet) VALUES (?, ?)
+         ON CONFLICT (tap_id) DO UPDATE SET opened_wallet = 1
+         WHERE excluded.opened_wallet AND NOT rankings_taps.opened_wallet`,
+      ).run(tapId, Number(openedWallet));
+    },
     analytics: createLocalAnalytics(db, writable),
     following: createLocalFollowing(db, writable),
     async getMany<T>(keys: string[]) {

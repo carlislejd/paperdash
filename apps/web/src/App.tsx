@@ -2,9 +2,11 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type {
   Account,
   AccountsResponse,
+  LeaderboardResponse,
   TradeEvent,
 } from "../../../packages/shared/src/types";
 import { fetchJson } from "./lib/api";
+import { reportRankingsEvent } from "./lib/rankings-usage";
 import {
   formatRawUsd,
   formatUsd,
@@ -264,6 +266,8 @@ function App() {
   const [asset, setAsset] = useState(
     () => readDashboardRoute(location.search).asset,
   );
+  const [ranking, setRanking] = useState(() => readDashboardRoute(location.search).metric);
+  const shortcutTap = useRef<string | null>(null);
   const topics =
     section === "assets"
       ? `overview,asset:${asset}`
@@ -372,6 +376,8 @@ function App() {
     };
     const pop = () => {
       const route = readDashboardRoute(location.search);
+      shortcutTap.current = null;
+      setRanking(route.metric);
       setSection(route.view);
       setAsset(route.asset);
       const a = new URLSearchParams(location.search).get("wallet");
@@ -396,17 +402,48 @@ function App() {
     url.searchParams.delete("wallet");
     history.replaceState(null, "", url);
   }, []);
-  const navigate = (next: DashboardView, nextAsset = asset) => {
+  const navigate = (
+    next: DashboardView, nextAsset = asset,
+    metric: LeaderboardResponse["metric"] = next === "leaderboard" && section === next ? ranking : "pnl",
+  ) => {
+    shortcutTap.current = null;
+    setRanking(metric);
     if (next !== section) setPage(0);
     setSection(next);
     setAsset(nextAsset);
     const url = new URL(location.href);
     if (next === "overview") url.searchParams.delete("view");
     else url.searchParams.set("view", next);
+    if (next === "leaderboard" && metric !== "pnl") url.searchParams.set("metric", metric);
+    else url.searchParams.delete("metric");
     if (next === "assets") url.searchParams.set("asset", String(nextAsset));
     else url.searchParams.delete("asset");
     if (url.href !== location.href) history.pushState(null, "", url);
     window.scrollTo({ top: 0, behavior: "instant" });
+  };
+  const openPaperRankings = () => {
+    navigate("leaderboard", asset, "paper");
+    const id = globalThis.crypto?.randomUUID?.();
+    if (id) {
+      shortcutTap.current = id;
+      reportRankingsEvent(id, "tap");
+    }
+  };
+  const changeRanking = (metric: LeaderboardResponse["metric"]) => {
+    if (metric === ranking) return;
+    shortcutTap.current = null;
+    setRanking(metric);
+    const url = new URL(location.href);
+    if (metric === "pnl") url.searchParams.delete("metric");
+    else url.searchParams.set("metric", metric);
+    history.replaceState(null, "", url);
+  };
+  const openRankedWallet = (address: string) => {
+    openWallet(address);
+    if (shortcutTap.current && ranking === "paper") {
+      reportRankingsEvent(shortcutTap.current, "wallet-open");
+      shortcutTap.current = null;
+    }
   };
   const toggleFollow = (account: Account) =>
     toggleFollowing(account.address, account.leaderboardName);
@@ -495,6 +532,11 @@ function App() {
         className={`page-shell ${section === "overview" ? "overview-page" : ""}`}
       >
         <h1 className="sr-only">Papertrade analytics</h1>
+        {section === "overview" && (
+          <button className="paper-rankings-shortcut" onClick={openPaperRankings}>
+            PAPER rankings <Icon name="arrow" size={16} />
+          </button>
+        )}
         {(section === "overview" || section === "wallets") && (
           <section className="overview-board" aria-label="Protocol overview">
             <div className="metrics-row">
@@ -593,7 +635,9 @@ function App() {
             onWallet={openWallet}
           />
         )}
-        {section === "leaderboard" && <LeaderboardView onWallet={openWallet} />}
+        {section === "leaderboard" && (
+          <LeaderboardView metric={ranking} setMetric={changeRanking} onWallet={openRankedWallet} />
+        )}
         {section === "liquidations" && (
           <LiquidationsView
             onWallet={openWallet}

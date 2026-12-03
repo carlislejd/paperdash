@@ -1,3 +1,5 @@
+import type { LeaderboardResponse } from "../../../../packages/shared/src/types";
+
 export type DashboardView =
   | "overview"
   | "wallets"
@@ -17,5 +19,9 @@ export function readDashboardRoute(search: string) {
     requested === "following"
       ? requested
       : "overview";
-  return { view, asset: params.get("asset") === "1" ? 1 : 0 };
+  const rank = params.get("metric");
+  const metric: LeaderboardResponse["metric"] =
+    view === "leaderboard" && (rank === "paper" || rank === "volume" || rank === "trades")
+      ? rank : "pnl";
+  return { view, metric, asset: params.get("asset") === "1" ? 1 : 0 };
 }

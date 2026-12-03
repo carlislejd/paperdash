@@ -82,16 +82,16 @@ Dependency maintenance: the release's `npm audit --omit=dev` reported zero vulne
 | --- | --- | ---: |
 | Workspace | Pro | $25 |
 | Frontend | Static CDN | $0 compute |
-| API | Three `2c-4g` instances | $255 |
+| API | Two `1c-2g` instances | $50 |
 | Ingestion | One `1c-2g` worker | $25 |
 | Postgres | `2c-4g`, primary plus HA standby | $150 |
 | Postgres storage | 50 GB for each copy | $30 |
 | Key Value | `1g` | $20 |
-| **Fixed total** | | **$505** |
+| **Fixed total** | | **$300** |
 
 Prices checked October 10, 2026. The authorized launch scale completed at 09:13:08 PDT: API deployment `dep-db56852d0e5s73ebmg4g` retained code `fb243da` and reported **3 of 3 instances live** on `2c-4g`. A third old-size instance was added before the compute upgrade; readiness HTTP 200 was observed from all three new instances afterward. Worker, production database, Key Value and environment settings were unchanged. This is applied infrastructure, not a tested 10,000-viewer capacity claim.
 
-The launch budget is **$1,000/month** for a peak lasting a few hours: $505 fixed, a $25 backup/recovery-test allowance, $100 contingency and $370 available for bandwidth. Render Pro includes 25 GB/month; public outbound traffic then costs $0.15/GB. Taxes, domains, exceptional build minutes and storage growth are additional. No external archive scheduler is configured, and no archive RPC subscription is required by the current app. See [launch evidence and traffic scenarios](LAUNCH_CAPACITY.md). [Render pricing](https://render.com/pricing), [workspace fees](https://render.com/docs/new-workspace-plans), [HA billing](https://render.com/docs/postgresql-high-availability), [bandwidth billing](https://render.com/docs/outbound-bandwidth).
+The October launch budget was **$1,000/month** for a peak lasting a few hours: $505 fixed, a $25 backup/recovery-test allowance, $100 contingency and $370 available for bandwidth. Render Pro includes 25 GB/month; public outbound traffic then costs $0.15/GB. Taxes, domains, exceptional build minutes and storage growth are additional. No external archive scheduler is configured, and no archive RPC subscription is required by the current app. See [launch evidence and traffic scenarios](LAUNCH_CAPACITY.md). [Render pricing](https://render.com/pricing), [workspace fees](https://render.com/docs/new-workspace-plans), [HA billing](https://render.com/docs/postgresql-high-availability), [bandwidth billing](https://render.com/docs/outbound-bandwidth).
 
 Deploy steps:
 
@@ -148,6 +148,12 @@ The configured public origin is `https://papertrade.club`. Render binds the apex
 Cloudflare Web Analytics uses **Enable with JS Snippet installation**, with automatic injection disabled. Set the dashboard-provided public token in the static site's `VITE_CF_WEB_ANALYTICS_TOKEN` and rebuild; it is not an account API credential. One nonblocking module beacon initializes outside React only on the exact canonical production origin. Local development, unrelated previews and the legacy redirect page do not report; analytics failures never prevent the dashboard from rendering. Keep one installation method to avoid duplicates. [Manual setup](https://developers.cloudflare.com/web-analytics/get-started/).
 
 Use the Cloudflare metrics as **visits and pageviews**, not exact unique people. The service uses no cookies or fingerprinting for usage analytics; blockers may suppress reporting and dashboard ingestion can take a few minutes. Query strings are excluded, so the current `?view=`, `?asset=` and `?wallet=` routes do not provide distinct page-path breakdowns. We add no custom events or wallet identifiers to the beacon. A future domain migration must update the analytics site's configured hostname and use its resulting snippet. [Metric definitions](https://developers.cloudflare.com/web-analytics/data-metrics/high-level-metrics/), [limitations](https://developers.cloudflare.com/web-analytics/faq/).
+
+### Mobile PAPER rankings conversion
+
+From the paperdash-api Render Shell, run `node scripts/paper-rankings-report.mjs` to see taps, taps that led to a wallet open, and the conversion percentage for the last 30 UTC calendar dates. The same command reads the local SQLite store during development.
+
+The mobile Overview shortcut opens the PAPER holdings ranking. Each activation gets a fresh random ID held in page memory. Opening any ranked wallet during that visit marks the activation as converted once. Paging and changing the activity period preserve attribution. Leaving the view, switching rankings or reloading ends attribution. Ordinary Leaderboard navigation and hover prefetches are excluded. The first-party event contains the activation ID and event type. Postgres assigns the UTC date on first receipt and merges duplicate or reordered events. Requests blocked by the browser or lost before delivery are unmeasured.
 
 ## Runtime database roles
 

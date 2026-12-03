@@ -48,7 +48,7 @@ export async function buildApi(
   await app.register(cors, {
     origin: (origin, cb) =>
       cb(null, !origin || config.origins.includes(origin)),
-    methods: ["GET"],
+    methods: ["GET", "POST"],
     credentials: false,
   });
   await app.register(rateLimit, {
@@ -154,6 +154,20 @@ export async function buildApi(
       };
     },
   );
+  const rankingsEvent = z.object({
+    tapId: z.uuidv4(),
+    event: z.enum(["tap", "wallet-open"]),
+  }).strict();
+  app.post("/api/usage/paper-rankings", {
+    bodyLimit: 256,
+    config: { rateLimit: { max: 30, timeWindow: "1 minute" } },
+  }, async (req, reply) => {
+    if (!req.headers.origin || !config.origins.includes(req.headers.origin))
+      return reply.code(403).send({ error: "Unknown site origin." });
+    const { tapId, event } = rankingsEvent.parse(req.body);
+    await store.recordRankingsTap(tapId, event === "wallet-open");
+    return reply.code(204).send();
+  });
   app.get("/api/overview", async (req, reply) =>
     analyticsResponse(
       req,
