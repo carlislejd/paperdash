@@ -16,7 +16,7 @@ const legacyHostname = "paperdash-web.onrender.com";
 const beaconSource = "https://static.cloudflareinsights.com/beacon.min.js";
 const beaconId = "paperdash-cloudflare-beacon";
 
-function canonicalOrigin(siteUrl: string | undefined): URL | null {
+export function canonicalOrigin(siteUrl: string | undefined): URL | null {
   if (!siteUrl?.trim()) return null;
   try {
     const url = new URL(siteUrl.trim());
