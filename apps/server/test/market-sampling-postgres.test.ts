@@ -161,7 +161,7 @@ describe.skipIf(!url)("PostgreSQL windowed trade sampling", () => {
       const refreshStart = performance.now();
       await refreshMarkets(pg, now);
       const refreshMs = Math.round(performance.now() - refreshStart);
-      expect(put).toHaveBeenCalledTimes(10);
+      expect(put).toHaveBeenCalledTimes(15);
       const snapshotBytes = put.mock.calls.map(([, value]) => Buffer.byteLength(JSON.stringify(value)));
       const retainedSizes = (await pool.query(`SELECT max(pg_column_size(payload)) AS largest,sum(pg_column_size(payload)) AS total
         FROM paperdash_snapshots WHERE key LIKE 'market:%'`)).rows[0];

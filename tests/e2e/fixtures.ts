@@ -14,6 +14,7 @@ import type {
   Overview,
   ProtocolChartsResponse,
   PaperEconomicsResponse,
+  RwaSnapshotResponse,
   WalletResponse,
   WalletBatchResponse,
 } from "../../packages/shared/src/types";
@@ -214,7 +215,7 @@ export function marketResponse(
   activity: MarketActivity = "all",
 ): AssetMarketResponse {
   const at = now - (stale ? 120_000 : 0);
-  const base = instrument === 1 ? 2_500 : 82_000;
+  const base = instrument === 2 ? 7_090 : instrument === 1 ? 2_500 : 82_000;
   const points = Array.from({ length: 180 }, (_, index) => ({
     time: at - (179 - index) * 5_000,
     priceUsd: base + (Math.sin(index / 12) * 0.0005 + index * 0.000006) * base,
@@ -222,7 +223,7 @@ export function marketResponse(
   return {
     activity,
     instrument,
-    symbol: instrument === 1 ? "ETH" : "BTC",
+    symbol: instrument === 2 ? "SP500" : instrument === 1 ? "ETH" : "BTC",
     price: { priceUsd: points.at(-1)!.priceUsd, sourceAt: at, receivedAt: at },
     points,
     trades: Array.from({ length: 12 }, (_, index) => ({
@@ -564,6 +565,79 @@ export function paperEconomicsResponse(
   };
 }
 
+export function rwaResponse(stale = false): RwaSnapshotResponse {
+  const at = Date.now() - (stale ? 120_000 : 0);
+  const candles = Array.from({ length: 24 }, (_, idx) => {
+    const t = at - (23 - idx) * 300_000;
+    const o = 7080 + idx * 0.5;
+    const c = o + (idx % 3 === 0 ? -0.4 : 0.9);
+    return {
+      time: t,
+      closeTime: t + 300_000,
+      open: o,
+      high: Math.max(o, c) + 0.6,
+      low: Math.min(o, c) - 0.5,
+      close: c,
+      volume: 100 + idx * 5,
+      trades: 12 + idx,
+    };
+  });
+  return {
+    receivedAt: at,
+    stale,
+    market: {
+      symbol: "SP500",
+      displayName: "S&P 500",
+      feedCoin: "xyz:SP500",
+      instrument: 2,
+      markPx: 7092.5,
+      prevDayPx: 7060.0,
+      change24hPct: 0.46,
+      change24hPts: 32.5,
+      dayNtlVlm: 600_000_000,
+      openInterest: 69_000,
+      fundingRate: 0.0000125,
+      sourceAt: at,
+      candles5m: candles,
+      candles15m: candles,
+      candles1h: candles,
+    },
+    pool: {
+      cashRaw: usd(640_000),
+      bankrollAvailableRaw: usd(640_000),
+      totalQueuedRaw: "0",
+      queuePendingCount: 0,
+      sideBucketRaw: "0",
+      trackedLpRaw: usd(640_000),
+      openPositionCount: 0,
+      longOiRaw: "0",
+      shortOiRaw: "0",
+      totalOiRaw: "0",
+    },
+    seedRaise: {
+      state: "Open",
+      openedAt: at - 86_400_000,
+      closesAt: at + 172_800_000,
+      launchedAt: null,
+      publicRaisedRaw: usd(640_000),
+      contributors: 130,
+      history: [
+        { time: at - 86_400_000, raisedUsd: 120_000 },
+        { time: at - 43_200_000, raisedUsd: 380_000 },
+        { time: at, raisedUsd: 640_000 },
+      ],
+      activity: [
+        {
+          time: at - 120_000,
+          kind: "contribute",
+          account: WALLET,
+          amountRaw: usd(10_000),
+        },
+      ],
+    },
+  };
+}
+
 export async function mockSources(
   page: Page,
   options: {
@@ -601,7 +675,11 @@ export async function mockSources(
       await route.fulfill({ json: assetResponse(options.stale) });
       return;
     }
-    const marketMatch = url.pathname.match(/^\/api\/assets\/([01])\/market$/);
+    if (url.pathname === "/api/rwa") {
+      await route.fulfill({ json: rwaResponse(options.stale) });
+      return;
+    }
+    const marketMatch = url.pathname.match(/^\/api\/assets\/([012])\/market$/);
     if (marketMatch) {
       await route.fulfill({
         json: marketResponse(Number(marketMatch[1]), options.stale, Date.now(),
