@@ -11,7 +11,7 @@ import { visibleTrades, type Store } from "./store.js";
 import { activityHealth } from "./activity-health.js";
 import { PROFITABLE_SNAPSHOT_MAX_AGE_MS, type MarketActivityData, type ProfitableMarketData } from "./market-store.js";
 
-export const marketSymbols = ["BTC", "ETH"] as const;
+export const marketSymbols = ["BTC", "ETH", "SP500"] as const;
 interface ActivityView {
   activity: MarketActivity;
   trades: AssetMarketResponse["trades"];

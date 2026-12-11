@@ -60,7 +60,7 @@ describe("shared public BBO feed", () => {
     const socket = sockets[0];
     socket.open();
     expect(socket.sent).toEqual(
-      ["BTC", "ETH"].map((coin) => ({
+      ["BTC", "ETH", "xyz:SP500"].map((coin) => ({
         method: "subscribe",
         subscription: { type: "bbo", coin },
       })),

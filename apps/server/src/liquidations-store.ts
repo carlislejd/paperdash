@@ -422,7 +422,7 @@ function readers(db: Reader): Pick<LiquidationsStore, "stats" | "page"> {
       if (rows.length > 25 * MAX_ASSETS + 1)
         throw new Error("Liquidation hourly aggregate exceeds supported range");
       const instruments = new Set(
-        instrument === undefined ? [0, 1] : [instrument],
+        instrument === undefined ? [0, 1, 2] : [instrument],
       );
       const values = new Map<
         string,

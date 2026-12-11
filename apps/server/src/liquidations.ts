@@ -37,7 +37,7 @@ export async function refreshLiquidations(
   now = Date.now(),
 ): Promise<PanelPublication[]> {
   const publications: PanelPublication[] = [];
-  for (const instrument of [undefined, 0, 1]) {
+  for (const instrument of [undefined, 0, 1, 2]) {
     const [stats, page] = await Promise.all([
       store.liquidations.stats(instrument, now),
       store.liquidations.page(instrument, undefined, now),
@@ -76,7 +76,7 @@ export async function readLiquidations(
   cursor?: string,
   now = Date.now(),
 ): Promise<LiquidationsResponse> {
-  if (instrument !== undefined && ![0, 1].includes(instrument))
+  if (instrument !== undefined && ![0, 1, 2].includes(instrument))
     throw new Error("Unknown liquidation instrument");
   const [saved, heartbeat, overview] = await Promise.all([
     store.get<LiquidationsResponse>(key(instrument)),

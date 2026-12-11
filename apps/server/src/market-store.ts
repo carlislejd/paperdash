@@ -77,7 +77,7 @@ const sqlPg = (sql: string) => {
 };
 function quoteStatement(prefix: string, value: MarketQuote) {
   if (
-    ![0, 1].includes(value.instrument) ||
+    ![0, 1, 2].includes(value.instrument) ||
     !Number.isSafeInteger(value.sourceAt) ||
     value.sourceAt < 0 ||
     !Number.isSafeInteger(value.receivedAt) ||

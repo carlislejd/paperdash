@@ -17,6 +17,24 @@ export interface ProtocolSummary {
   activity: { volume: Raw; open: number };
   fees: { pending: Raw; lifetime: Raw };
   paper: { supply: Raw; staked: Raw; [key: string]: Raw };
+  rwa?: {
+    cashRaw: Raw;
+    bankrollAvailableRaw: Raw;
+    totalQueuedRaw: Raw;
+    queuePendingCount: number;
+    sideBucketRaw: Raw;
+    trackedLpRaw: Raw;
+    insolventSinceRaw: Raw;
+    openPositionCount: number;
+  };
+  seedRaise?: {
+    state: string;
+    openedAt: number | null;
+    closesAt: number | null;
+    launchedAt: number | null;
+    publicRaisedRaw: Raw;
+    [key: string]: unknown;
+  };
 }
 export interface Account {
   address: string;
@@ -723,5 +741,79 @@ export interface LiquidationsResponse {
     observedFrom: number | null;
     latestObservedAt: number | null;
   };
+  error?: string;
+}
+
+export interface Sp500Candle {
+  time: number;
+  closeTime: number;
+  open: number;
+  high: number;
+  low: number;
+  close: number;
+  volume: number;
+  trades: number;
+}
+
+export interface SeedRaiseHistoryPoint {
+  time: number;
+  raisedUsd: number;
+}
+
+export interface SeedRaiseActivityItem {
+  time: number;
+  kind: string;
+  account: string;
+  amountRaw: Raw;
+}
+
+export interface SeedRaiseSnapshot {
+  state: string;
+  openedAt: number | null;
+  closesAt: number | null;
+  launchedAt: number | null;
+  publicRaisedRaw: Raw;
+  contributors: number;
+  history: SeedRaiseHistoryPoint[];
+  activity: SeedRaiseActivityItem[];
+}
+
+export interface RwaPoolSnapshot {
+  cashRaw: Raw;
+  bankrollAvailableRaw: Raw;
+  totalQueuedRaw: Raw;
+  queuePendingCount: number;
+  sideBucketRaw: Raw;
+  trackedLpRaw: Raw;
+  openPositionCount: number;
+  longOiRaw: Raw;
+  shortOiRaw: Raw;
+  totalOiRaw: Raw;
+}
+
+export interface Sp500MarketSnapshot {
+  symbol: "SP500";
+  displayName: "S&P 500";
+  feedCoin: "xyz:SP500";
+  instrument: 2;
+  markPx: number | null;
+  prevDayPx: number | null;
+  change24hPct: number | null;
+  change24hPts: number | null;
+  dayNtlVlm: number | null;
+  openInterest: number | null;
+  fundingRate: number | null;
+  sourceAt: number | null;
+  candles5m: Sp500Candle[];
+  candles15m: Sp500Candle[];
+  candles1h: Sp500Candle[];
+}
+
+export interface RwaSnapshotResponse {
+  receivedAt: number;
+  stale: boolean;
+  market: Sp500MarketSnapshot;
+  pool: RwaPoolSnapshot;
+  seedRaise: SeedRaiseSnapshot;
   error?: string;
 }

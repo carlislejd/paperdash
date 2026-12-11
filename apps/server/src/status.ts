@@ -24,7 +24,7 @@ try {
     store.positionMetrics.read(address ?? undefined),
     store.get<MarketConnection>("market-connection"),
     Promise.all(
-      [0, 1].map((instrument) =>
+      [0, 1, 2].map((instrument) =>
         store.get<AssetMarketResponse>(`market:${instrument}`),
       ),
     ),

@@ -2,6 +2,7 @@ import type { LeaderboardResponse } from "../../../../packages/shared/src/types"
 
 export type DashboardView =
   | "overview"
+  | "sp500"
   | "wallets"
   | "assets"
   | "leaderboard"
@@ -12,6 +13,7 @@ export function readDashboardRoute(search: string) {
   const params = new URLSearchParams(search);
   const requested = params.get("view");
   const view: DashboardView =
+    requested === "sp500" ||
     requested === "wallets" ||
     requested === "assets" ||
     requested === "leaderboard" ||
@@ -23,5 +25,7 @@ export function readDashboardRoute(search: string) {
   const metric: LeaderboardResponse["metric"] =
     view === "leaderboard" && (rank === "paper" || rank === "volume" || rank === "trades")
       ? rank : "pnl";
-  return { view, metric, asset: params.get("asset") === "1" ? 1 : 0 };
+  const assetParam = params.get("asset");
+  const asset = assetParam === "2" ? 2 : assetParam === "1" ? 1 : 0;
+  return { view, metric, asset };
 }

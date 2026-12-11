@@ -191,8 +191,8 @@ export function WalletMarginRisk({
           {!asset ? (
             <p className="wmr-empty">
               {risk.coverage.excludedCount > 0
-                ? `No usable ${instrument === 0 ? "BTC" : "ETH"} positions in this snapshot.`
-                : `No ${instrument === 0 ? "BTC" : "ETH"} open positions in this snapshot. Initial margin $0.`}
+                ? `No usable ${instrument === 0 ? "BTC" : instrument === 1 ? "ETH" : instrument === 2 ? "SP500" : `Asset ${instrument}`} positions in this snapshot.`
+                : `No ${instrument === 0 ? "BTC" : instrument === 1 ? "ETH" : instrument === 2 ? "SP500" : `Asset ${instrument}`} open positions in this snapshot. Initial margin $0.`}
             </p>
           ) : (
             <>

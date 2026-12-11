@@ -217,7 +217,7 @@ describe("retained live market data", () => {
       { receivedAt: Number.MAX_SAFE_INTEGER + 1 },
       { sourceAt: -1 },
       { sourceAt: at + 30001 },
-      { instrument: 2 },
+      { instrument: 99 },
       { priceUsd: 0 },
       { priceUsd: Infinity },
     ])

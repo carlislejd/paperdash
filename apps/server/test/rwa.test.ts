@@ -1,0 +1,188 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { createStore, type Store } from "../src/store.js";
+import { readRwaSnapshot, refreshRwaSnapshot, RWA_SNAPSHOT_KEY } from "../src/rwa.js";
+import type { ProtocolSummary } from "../../../packages/shared/src/types.js";
+import type { Upstream } from "../src/upstream.js";
+
+const now = 1_796_900_000_000;
+const stores: Store[] = [];
+
+afterEach(async () => {
+  for (const store of stores.splice(0)) await store.close();
+  vi.restoreAllMocks();
+});
+
+async function memory() {
+  const store = await createStore({ memory: true, databaseUrl: "" });
+  stores.push(store);
+  return store;
+}
+
+function mockFetcher(bodyMap: Record<string, unknown>): typeof fetch {
+  return vi.fn(async (_url, init) => {
+    const reqBody = typeof init?.body === "string" ? JSON.parse(init.body) : {};
+    const key =
+      reqBody.type === "candleSnapshot"
+        ? `candle:${reqBody.req?.interval}`
+        : String(reqBody.type);
+    const payload = bodyMap[key];
+    if (payload === undefined) {
+      return new Response("not found", { status: 404 });
+    }
+    return new Response(JSON.stringify(payload), {
+      status: 200,
+      headers: { "content-type": "application/json" },
+    });
+  }) as unknown as typeof fetch;
+}
+
+function mockUpstream(responses: Record<string, unknown>): Upstream {
+  return {
+    request: vi.fn(async (path: string) => {
+      if (path in responses) return responses[path];
+      throw new Error(`Unexpected upstream path: ${path}`);
+    }),
+  } as unknown as Upstream;
+}
+
+describe("RWA & S&P 500 snapshot collector", () => {
+  it("ingests Hyperliquid xyz:SP500 market/candles + Papertrade RWA pool and seed raise", async () => {
+    const store = await memory();
+    await store.put(
+      "summary",
+      {
+        rwa: {
+          cashRaw: "250000000000000000000000",
+          bankrollAvailableRaw: "240000000000000000000000",
+          totalQueuedRaw: "10000000000000000000000",
+          queuePendingCount: 3,
+          sideBucketRaw: "5000000000000000000000",
+          trackedLpRaw: "250000000000000000000000",
+          openPositionCount: 4,
+        },
+        seedRaise: {
+          state: "Open",
+          openedAt: 1796800000,
+          closesAt: 1797200000,
+          launchedAt: null,
+          publicRaisedRaw: "185000000000000000000000",
+        },
+      },
+      now,
+    );
+
+    const fetcher = mockFetcher({
+      metaAndAssetCtxs: [
+        { universe: [{ name: "xyz:TSLA" }, { name: "xyz:SP500" }] },
+        [
+          { markPx: "400.0" },
+          {
+            markPx: "7050.5",
+            oraclePx: "7049.8",
+            prevDayPx: "7000.0",
+            funding: "0.0000125",
+            openInterest: "1234.5",
+            dayNtlVlm: "98765432.1",
+          },
+        ],
+      ],
+      "candle:5m": [
+        { t: now - 300_000, T: now, o: "7040", h: "7052", l: "7038", c: "7050.5", v: "120" },
+      ],
+      "candle:15m": [
+        { t: now - 900_000, T: now, o: "7020", h: "7055", l: "7018", c: "7050.5", v: "340" },
+      ],
+      "candle:1h": [
+        { t: now - 3_600_000, T: now, o: "7000", h: "7055", l: "6995", c: "7050.5", v: "1200" },
+      ],
+    });
+
+    const upstream = mockUpstream({
+      "/state/house/current?pool=rwa": {
+        legend: ["t", "l_sp500", "s_sp500"],
+        head: [now, 45000, 15000],
+      },
+      "/query/seed-raise/history": {
+        launchedAtMs: null,
+        raised: [
+          [1796810000000, 100000, 0],
+          [1796820000000, 185000, 5000],
+        ],
+        contributors: 29,
+      },
+      "/query/seed-raise/activity": [
+        {
+          timeMs: now - 60_000,
+          kind: "contribute",
+          account: "0xAbCdEf0123456789012345678901234567890123",
+          amount: "5000000000000000000000",
+        },
+      ],
+    });
+
+    const snap = await refreshRwaSnapshot(store, upstream, now, fetcher);
+    expect(snap.stale).toBe(false);
+    expect(snap.market.markPx).toBe(7050.5);
+    expect(snap.market.change24hPts).toBeCloseTo(50.5, 4);
+    expect(snap.market.change24hPct).toBeCloseTo((50.5 / 7000) * 100, 4);
+    expect(snap.market.candles5m).toHaveLength(1);
+    expect(snap.market.candles15m).toHaveLength(1);
+    expect(snap.market.candles1h).toHaveLength(1);
+
+    expect(snap.pool.openPositionCount).toBe(4);
+    expect(snap.pool.longOiRaw).toBe("45000000000000000000000");
+    expect(snap.pool.shortOiRaw).toBe("15000000000000000000000");
+    expect(snap.pool.totalOiRaw).toBe("60000000000000000000000");
+
+    expect(snap.seedRaise.state).toBe("Open");
+    expect(snap.seedRaise.contributors).toBe(29);
+    expect(snap.seedRaise.history).toHaveLength(2);
+    expect(snap.seedRaise.activity[0].account).toBe(
+      "0xabcdef0123456789012345678901234567890123",
+    );
+
+    const stored = await store.get(RWA_SNAPSHOT_KEY);
+    expect(stored).not.toBeNull();
+  });
+
+  it("overlays fresher live BBO quotes on readRwaSnapshot and preserves last good state on upstream failure", async () => {
+    const store = await memory();
+    const initialFetcher = mockFetcher({
+      metaAndAssetCtxs: [
+        { universe: [{ name: "xyz:SP500" }] },
+        [{ markPx: "7000.0", prevDayPx: "6950.0", openInterest: "100", dayNtlVlm: "1000000" }],
+      ],
+      "candle:5m": [],
+      "candle:15m": [],
+      "candle:1h": [],
+    });
+    const failingUpstream = mockUpstream({});
+
+    await refreshRwaSnapshot(store, failingUpstream, now, initialFetcher);
+
+    // Push a fresher live WS quote for instrument 2 (xyz:SP500)
+    await store.market.quote({
+      instrument: 2,
+      priceUsd: 7025.0,
+      sourceAt: now + 5_000,
+      receivedAt: now + 5_000,
+    });
+
+    const read = await readRwaSnapshot(store, now + 6_000);
+    expect(read.stale).toBe(false);
+    expect(read.market.markPx).toBe(7025.0);
+    expect(read.market.change24hPts).toBeCloseTo(75.0, 4);
+
+    // Subsequent failing refresh preserves previous good market price
+    const failingFetcher = vi.fn(async () => {
+      throw new Error("network down");
+    }) as unknown as typeof fetch;
+    const afterFail = await refreshRwaSnapshot(
+      store,
+      failingUpstream,
+      now + 10_000,
+      failingFetcher,
+    );
+    expect(afterFail.market.markPx).toBe(7000.0);
+  });
+});

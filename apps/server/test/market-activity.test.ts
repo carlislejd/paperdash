@@ -82,7 +82,7 @@ describe("asset trade activities", () => {
     await seedActivityMarket(store);
     const put = vi.spyOn(store, "put");
     await refreshMarkets(store, now);
-    expect(put).toHaveBeenCalledTimes(10);
+    expect(put).toHaveBeenCalledTimes(15);
     const read = vi.spyOn(store.market, "read");
     const app = await buildApi(store, undefined, undefined, { logger: false });
     try {

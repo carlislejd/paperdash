@@ -40,6 +40,7 @@ import {
   retainProtocolChartSummary,
   refreshProtocolCharts,
 } from "./protocol-charts.js";
+import { refreshRwaSnapshot } from "./rwa.js";
 
 export interface StreamDiagnostics {
   at: number;
@@ -257,6 +258,7 @@ export class Collector {
   private metricsSignature = "";
   private historySignature = "";
   private marketFeed: MarketFeed | null = null;
+  private readonly shutdown = new AbortController();
   private panels: PanelPublisher;
   constructor(
     private store: Store,
@@ -336,6 +338,15 @@ export class Collector {
     );
     this.marketFeed.start();
     this.loop("asset-live", 5000, () => refreshMarkets(this.store));
+    this.loop("rwa-sp500", 20000, async () => {
+      await refreshRwaSnapshot(
+        this.store,
+        this.upstream,
+        Date.now(),
+        fetch,
+        this.shutdown.signal,
+      );
+    });
     this.loop("asset-market", 5000, async () => {
       const source = await this.upstream.request(
         "/state/house/current",
@@ -916,6 +927,7 @@ export class Collector {
   }
   async stop() {
     this.stopped = true;
+    this.shutdown.abort();
     for (const timer of this.timers) clearTimeout(timer);
     this.timers.clear();
     this.client?.disconnect();

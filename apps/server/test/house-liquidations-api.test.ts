@@ -101,7 +101,7 @@ describe("house and liquidation public route contracts", () => {
       for (const query of [
         "instrument=BTC",
         "instrument=-1",
-        "instrument=2",
+        "instrument=99",
         "cursor=broken",
       ])
         expect(

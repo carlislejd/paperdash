@@ -11,6 +11,7 @@ export type StreamTopic =
   | "trades"
   | "asset:0"
   | "asset:1"
+  | "asset:2"
   | "liquidations";
 interface Frame {
   id: string;

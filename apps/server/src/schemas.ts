@@ -35,6 +35,28 @@ export const summarySchema = z.object({
   activity: z.object({ volume: uint, open: time }),
   fees: z.object({ pending: uint, lifetime: uint }),
   paper: z.object({ supply: uint, staked: uint }).catchall(rawSchema),
+  rwa: z
+    .object({
+      cashRaw: rawSchema,
+      bankrollAvailableRaw: rawSchema,
+      totalQueuedRaw: rawSchema,
+      queuePendingCount: time,
+      sideBucketRaw: rawSchema,
+      trackedLpRaw: rawSchema,
+      insolventSinceRaw: rawSchema,
+      openPositionCount: time,
+    })
+    .optional(),
+  seedRaise: z
+    .object({
+      state: z.string().max(64),
+      openedAt: time.nullable().optional().transform((v) => v ?? null),
+      closesAt: time.nullable().optional().transform((v) => v ?? null),
+      launchedAt: time.nullable().optional().transform((v) => v ?? null),
+      publicRaisedRaw: rawSchema.default("0"),
+    })
+    .passthrough()
+    .optional(),
 });
 export const accountSchema = z.object({
   address: addressSchema,
@@ -226,18 +248,24 @@ export function normalizeTrade(
   const t = tickerSchema.parse(input);
   if (provenance === "recent-api" && t.seq === undefined)
     throw new Error("Recent trade is missing its sequence ID");
+  const namedInstrument =
+    typeof t.instrument === "string"
+      ? t.instrument.trim().toUpperCase()
+      : null;
   if (
-    typeof t.instrument === "string" &&
-    !["BTC", "ETH"].includes(t.instrument) &&
-    !/^\d+$/.test(t.instrument)
+    namedInstrument !== null &&
+    !["BTC", "ETH", "SP500"].includes(namedInstrument) &&
+    !/^\d+$/.test(namedInstrument)
   )
     throw new Error("Unknown trade instrument");
   const instrument =
-    t.instrument === "BTC"
+    namedInstrument === "BTC"
       ? 0
-      : t.instrument === "ETH"
+      : namedInstrument === "ETH"
         ? 1
-        : Number(t.instrument);
+        : namedInstrument === "SP500"
+          ? 2
+          : Number(t.instrument);
   if (!Number.isInteger(instrument) || instrument < 0)
     throw new Error("Unknown trade instrument");
   const ts = t.ts < 1e12 ? t.ts * 1000 : t.ts;

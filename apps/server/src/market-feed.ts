@@ -11,10 +11,11 @@ const side = z
   })
   .nullable();
 const bbo = z.object({
-  coin: z.enum(["BTC", "ETH"]),
+  coin: z.enum(["BTC", "ETH", "xyz:SP500"]),
   time: z.number().int().nonnegative().safe(),
   bbo: z.tuple([side, side]),
 });
+const MARKET_COINS = ["BTC", "ETH", "xyz:SP500"] as const;
 /** Hyperliquid BBO changes are USD quotes, not Papertrade execution prices. */
 export function decodeMarketQuote(
   input: unknown,
@@ -37,7 +38,8 @@ export function decodeMarketQuote(
   const priceUsd = bid + (ask - bid) / 2;
   if (!Number.isFinite(priceUsd)) return null;
   return {
-    instrument: value.coin === "BTC" ? 0 : 1,
+    instrument:
+      value.coin === "BTC" ? 0 : value.coin === "ETH" ? 1 : 2,
     priceUsd,
     sourceAt: value.time,
     receivedAt,
@@ -108,7 +110,7 @@ export class MarketFeed {
     socket.on("open", () => {
       if (!current()) return;
       this.lastMessageAt = Date.now();
-      for (const coin of ["BTC", "ETH"])
+      for (const coin of MARKET_COINS)
         socket.send(
           JSON.stringify({
             method: "subscribe",

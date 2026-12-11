@@ -239,7 +239,7 @@ describe("explicit native edge-cache policy", () => {
       { url: "/health/ready" },
       { url: "/missing.png" },
       { url: "/api/overview/" },
-      { url: "/api/assets/2/market" },
+      { url: "/api/assets/99/market" },
       { url: "/api/assets/01/market" },
       { url: "/api/overview", method: "POST" as const },
       {

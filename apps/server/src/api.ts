@@ -26,6 +26,7 @@ import { PublicReadCache, ReadCapacityError } from "./public-read-cache.js";
 import { applyEdgeCachePolicy } from "./edge-cache.js";
 import { readWalletBatch } from "./following.js";
 import { readPaperEconomics, readProtocolCharts } from "./protocol-charts.js";
+import { readRwaSnapshot } from "./rwa.js";
 export { EventHub } from "./event-hub.js";
 
 export async function buildApi(
@@ -261,7 +262,7 @@ export async function buildApi(
   app.get("/api/liquidations", async (req, reply) => {
     const query = z
       .object({
-        instrument: z.enum(["0", "1"]).transform(Number).optional(),
+        instrument: z.enum(["0", "1", "2"]).transform(Number).optional(),
         cursor: z.string().min(1).max(1024).optional(),
       })
       .parse(req.query);
@@ -275,6 +276,13 @@ export async function buildApi(
       ),
     );
   });
+  app.get("/api/rwa", async (req, reply) => {
+    return analyticsResponse(
+      req,
+      reply,
+      await reads.read("rwa", () => readRwaSnapshot(store)),
+    );
+  });
   app.get("/api/assets", async (req, reply) => {
     return analyticsResponse(
       req,
@@ -284,7 +292,7 @@ export async function buildApi(
   });
   app.get("/api/assets/:instrument/market", async (req, reply) => {
     const { instrument } = z
-      .object({ instrument: z.enum(["0", "1"]).transform(Number) })
+      .object({ instrument: z.enum(["0", "1", "2"]).transform(Number) })
       .parse(req.params);
     const { window, segment, minPnl, activity } = z
       .object({
@@ -472,6 +480,7 @@ export async function buildApi(
                       "trades",
                       "asset:0",
                       "asset:1",
+                      "asset:2",
                       "liquidations",
                     ])
                     .parse(topic),

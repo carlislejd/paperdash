@@ -2,7 +2,9 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type {
   Account,
   AccountsResponse,
+  AssetMarketResponse,
   LeaderboardResponse,
+  RwaSnapshotResponse,
   TradeEvent,
 } from "../../../packages/shared/src/types";
 import { fetchJson } from "./lib/api";
@@ -26,7 +28,10 @@ import {
   LiquidationsView,
 } from "./components/LiquidationsView";
 import { PositionMetrics } from "./components/PositionMetrics";
+import { Sp500OverviewBanner } from "./components/Sp500OverviewBanner";
+import { Sp500ShowcaseView } from "./components/Sp500ShowcaseView";
 import { readDashboardRoute, type DashboardView } from "./lib/navigation";
+import { useAnalytics } from "./lib/use-analytics";
 import { useOverview } from "./lib/use-overview";
 import { useFollowing } from "./lib/use-following";
 import { FOLLOWING_LIMIT } from "./lib/following-storage";
@@ -136,7 +141,9 @@ function TradeFeed({
   }, [held.press]);
   const visible = (stopped ? frozen.current : trades)
     .filter(
-      (t) => market === "All" || t.instrument === (market === "BTC" ? 0 : 1),
+      (t) =>
+        market === "All" ||
+        t.instrument === (market === "BTC" ? 0 : market === "ETH" ? 1 : 2),
     )
     .slice(0, 10);
   return (
@@ -157,7 +164,7 @@ function TradeFeed({
         </button>
       </div>
       <div className="feed-filters">
-        {["All", "BTC", "ETH"].map((m) => (
+        {["All", "BTC", "ETH", "SP500"].map((m) => (
           <button
             key={m}
             onClick={() => setMarket(m)}
@@ -216,7 +223,9 @@ function TradeFeed({
                       ? "BTC"
                       : trade.instrument === 1
                         ? "ETH"
-                        : `Asset ${trade.instrument}`}{" "}
+                        : trade.instrument === 2
+                          ? "SP500"
+                          : `Asset ${trade.instrument}`}{" "}
                     <span
                       className={
                         trade.side === "long" ? "positive" : "negative"
@@ -314,6 +323,11 @@ function App() {
     clock - data.status.sourceAt > 60000 ||
     data.status.stale;
   const streamLive = transport && data?.status.stream === "connected";
+  const rwaQuery = useAnalytics<RwaSnapshotResponse>("/api/rwa");
+  const sp500LiveMarket = useAnalytics<AssetMarketResponse>(
+    "/api/assets/2/market?window=15m",
+    { liveAsset: 2 },
+  );
 
   useEffect(() => {
     if (query.trim() === debouncedQuery) return;
@@ -476,6 +490,7 @@ function App() {
             {(
               [
                 "overview",
+                "sp500",
                 "wallets",
                 "assets",
                 "leaderboard",
@@ -489,7 +504,14 @@ function App() {
                 aria-current={section === item ? "page" : undefined}
                 onClick={() => navigate(item)}
               >
-                {item[0].toUpperCase() + item.slice(1)}
+                {item === "sp500" ? (
+                  <>
+                    <span className="sp500-nav-dot" aria-hidden="true" />
+                    SP500
+                  </>
+                ) : (
+                  item[0].toUpperCase() + item.slice(1)
+                )}
                 {item === "following" && following.length > 0 && (
                   <span className="nav-count">{following.length}</span>
                 )}
@@ -566,7 +588,7 @@ function App() {
                 <strong>
                   {summary?.activity.open.toLocaleString("en-US") ?? "—"}
                 </strong>
-                <span className="metric-note">Across BTC & ETH</span>
+                <span className="metric-note">Across BTC, ETH &amp; SP500</span>
               </div>
               <div className="metric">
                 <span className="metric-label">PAPER supply</span>
@@ -611,6 +633,15 @@ function App() {
           </section>
         )}
 
+        {section === "overview" && (
+          <div className="sp500-banner-wrap">
+            <Sp500OverviewBanner
+              rwa={rwaQuery.data}
+              liveMarket={sp500LiveMarket.data}
+              onOpenShowcase={() => navigate("sp500")}
+            />
+          </div>
+        )}
         {section === "overview" && <OverviewCharts />}
         {section === "overview" && <PositionMetrics />}
         {section === "overview" && (
@@ -625,6 +656,16 @@ function App() {
               connected={Boolean(streamLive)}
             />
           </div>
+        )}
+
+        {section === "sp500" && (
+          <Sp500ShowcaseView
+            rwa={rwaQuery.data}
+            liveMarket={sp500LiveMarket.data}
+            loading={rwaQuery.loading}
+            connected={transport}
+            onSelectWallet={openWallet}
+          />
         )}
 
         {section === "assets" && (

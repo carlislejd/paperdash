@@ -35,7 +35,9 @@ function TradedAssets({ instruments }: { instruments?: number[] | null }) {
               ? "BTC"
               : instrument === 1
                 ? "ETH"
-                : `Asset ${instrument}`;
+                : instrument === 2
+                  ? "SP500"
+                  : `Asset ${instrument}`;
           return (
             <span
               className="leaderboard-asset"

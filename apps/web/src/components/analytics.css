@@ -73,7 +73,7 @@
 }
 .asset-selectors {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   border-block: 1px solid var(--ink);
   margin: 22px 0 27px;
 }
@@ -111,6 +111,15 @@
 .asset-symbol.eth {
   background: #e5dff0;
   color: #79648b;
+}
+.asset-symbol.sp500 {
+  background: #f0e6cc;
+  color: #7b581e;
+  border-color: #d6c08d;
+  font-size: 11px;
+  font-weight: 700;
+  font-family: var(--font-mono, ui-monospace, monospace);
+  letter-spacing: -0.02em;
 }
 .asset-selector-copy {
   display: grid;
@@ -516,6 +525,11 @@
   }
   .asset-selectors {
     margin-top: 18px;
+    grid-template-columns: 1fr;
+  }
+  .asset-selector + .asset-selector {
+    border-left: 0;
+    border-top: 1px solid var(--line);
   }
   .asset-selector {
     padding: 14px 10px;

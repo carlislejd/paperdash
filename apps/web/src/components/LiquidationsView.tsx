@@ -204,7 +204,9 @@ export function LiquidationsView({
                     ? "BTC"
                     : trade.instrument === 1
                       ? "ETH"
-                      : `Asset ${trade.instrument}`}{" "}
+                      : trade.instrument === 2
+                        ? "SP500"
+                        : `Asset ${trade.instrument}`}{" "}
                   <span
                     className={trade.side === "long" ? "positive" : "negative"}
                   >

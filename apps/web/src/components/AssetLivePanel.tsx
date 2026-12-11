@@ -27,7 +27,7 @@ export function AssetLivePanel({
       <AnalyticsNotice error={market.error} hasData={Boolean(market.data)} />
       <AssetTradeGraph
         instrument={instrument}
-        symbol={instrument === 1 ? "ETH" : "BTC"}
+        symbol={instrument === 2 ? "SP500" : instrument === 1 ? "ETH" : "BTC"}
         points={market.points}
         trades={market.trades}
         chartSample={market.chartSample}

@@ -207,6 +207,7 @@ describe("incremental observed liquidations", () => {
       assets: [
         { instrument: 0, count: 1, notionalUsd: 10000000000 },
         { instrument: 1, count: 1, notionalUsd: 7 },
+        { instrument: 2, count: 0, notionalUsd: 0 },
       ],
     });
     expect(all.hourly.buckets.at(-1)).toMatchObject({
@@ -214,6 +215,7 @@ describe("incremental observed liquidations", () => {
       assets: [
         { instrument: 0, count: 1, notionalUsd: 10000000000.5 },
         { instrument: 1, count: 1, notionalUsd: 3 },
+        { instrument: 2, count: 0, notionalUsd: 0 },
       ],
     });
     expect(all.hourly.buckets.slice(1, -1).every((b) => !b.partial)).toBe(true);
@@ -248,13 +250,12 @@ describe("incremental observed liquidations", () => {
         );
     }
     const stats = await liquidations.stats(undefined, at);
-    expect(stats.hourly.buckets.at(-1)?.assets).toEqual(
-      [0, 1, 7].map((instrument) => ({
-        instrument,
-        count: 3,
-        notionalUsd: 30000000000,
-      })),
-    );
+    expect(stats.hourly.buckets.at(-1)?.assets).toEqual([
+      { instrument: 0, count: 3, notionalUsd: 30000000000 },
+      { instrument: 1, count: 3, notionalUsd: 30000000000 },
+      { instrument: 2, count: 0, notionalUsd: 0 },
+      { instrument: 7, count: 3, notionalUsd: 30000000000 },
+    ]);
     expect(stats.day.count).toBe(9);
     expect(
       stats.hourly.buckets
@@ -281,6 +282,7 @@ describe("incremental observed liquidations", () => {
       assets: [
         { instrument: 0, count: 1, notionalUsd: 1 },
         { instrument: 1, count: 0, notionalUsd: 0 },
+        { instrument: 2, count: 0, notionalUsd: 0 },
       ],
     });
     expect(stats.hourly.buckets.at(-1)).toMatchObject({
@@ -288,6 +290,7 @@ describe("incremental observed liquidations", () => {
       assets: [
         { instrument: 0, count: 1, notionalUsd: 1 },
         { instrument: 1, count: 0, notionalUsd: 0 },
+        { instrument: 2, count: 0, notionalUsd: 0 },
       ],
     });
   });

@@ -107,7 +107,7 @@ export async function readWalletMarginRisk(
     delayed(heartbeat?.at, now, 30000) ||
     Boolean(errors?.["market-quotes"] || errors?.["asset-live"]);
   const references: RiskReference[] = [];
-  for (const instrumentId of [0, 1]) {
+  for (const instrumentId of [0, 1, 2]) {
     const row = saved[`market:${instrumentId}`];
     const market = object(row?.value);
     const price = object(market?.price);

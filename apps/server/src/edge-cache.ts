@@ -4,9 +4,11 @@ import { marketMinPnlUsd } from "../../../packages/shared/src/types.js";
 const snapshots = new Set([
   "/api/overview",
   "/api/assets",
+  "/api/rwa",
   "/api/assets/0/market",
   "/api/assets/1/market",
-  ...[0, 1].flatMap((instrument) =>
+  "/api/assets/2/market",
+  ...[0, 1, 2].flatMap((instrument) =>
     ["5m", "15m", "1h"].flatMap((window) => [
       `/api/assets/${instrument}/market?window=${window}`,
       ...["all", "profitable"].map(
