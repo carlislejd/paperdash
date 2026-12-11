@@ -1,8 +1,5 @@
 import { useMemo } from "react";
-import type {
-  AssetMarketResponse,
-  RwaSnapshotResponse,
-} from "../../../../packages/shared/src/types";
+import type { RwaSnapshotResponse } from "../../../../packages/shared/src/types";
 import { formatRawUsd } from "../lib/format";
 import {
   analyzeSp500Moves,
@@ -12,31 +9,21 @@ import {
   formatSp500Price,
   getNyMarketClock,
 } from "../lib/sp500-moves";
+import { useAnalytics } from "../lib/use-analytics";
 import "./sp500.css";
 
 interface Props {
-  rwa: RwaSnapshotResponse | null;
-  liveMarket: AssetMarketResponse | null;
   onOpenShowcase: () => void;
 }
 
-export function Sp500OverviewBanner({
-  rwa,
-  liveMarket,
-  onOpenShowcase,
-}: Props) {
+export function Sp500OverviewBanner({ onOpenShowcase }: Props) {
+  const rwaQuery = useAnalytics<RwaSnapshotResponse>("/api/rwa");
+  const rwa = rwaQuery.data;
   const clock = useMemo(() => getNyMarketClock(), [rwa?.receivedAt]);
-  const series = useMemo(
-    () => buildSp500Series(rwa, liveMarket, "24h"),
-    [rwa, liveMarket],
-  );
+  const series = useMemo(() => buildSp500Series(rwa, null, "24h"), [rwa]);
   const analysis = useMemo(() => analyzeSp500Moves(series), [series]);
 
-  const mark =
-    liveMarket?.price?.priceUsd ??
-    rwa?.market.markPx ??
-    analysis?.latestPrice ??
-    null;
+  const mark = rwa?.market.markPx ?? analysis?.latestPrice ?? null;
   const changePts = rwa?.market.change24hPts ?? analysis?.netPts ?? null;
   const changePct = rwa?.market.change24hPct ?? analysis?.netPct ?? null;
   const isUp = (changePts ?? 0) >= 0;

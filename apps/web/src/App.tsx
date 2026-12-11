@@ -2,9 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type {
   Account,
   AccountsResponse,
-  AssetMarketResponse,
   LeaderboardResponse,
-  RwaSnapshotResponse,
   TradeEvent,
 } from "../../../packages/shared/src/types";
 import { fetchJson } from "./lib/api";
@@ -31,7 +29,6 @@ import { PositionMetrics } from "./components/PositionMetrics";
 import { Sp500OverviewBanner } from "./components/Sp500OverviewBanner";
 import { Sp500ShowcaseView } from "./components/Sp500ShowcaseView";
 import { readDashboardRoute, type DashboardView } from "./lib/navigation";
-import { useAnalytics } from "./lib/use-analytics";
 import { useOverview } from "./lib/use-overview";
 import { useFollowing } from "./lib/use-following";
 import { FOLLOWING_LIMIT } from "./lib/following-storage";
@@ -323,11 +320,6 @@ function App() {
     clock - data.status.sourceAt > 60000 ||
     data.status.stale;
   const streamLive = transport && data?.status.stream === "connected";
-  const rwaQuery = useAnalytics<RwaSnapshotResponse>("/api/rwa");
-  const sp500LiveMarket = useAnalytics<AssetMarketResponse>(
-    "/api/assets/2/market?window=15m",
-    { liveAsset: 2 },
-  );
 
   useEffect(() => {
     if (query.trim() === debouncedQuery) return;
@@ -635,11 +627,7 @@ function App() {
 
         {section === "overview" && (
           <div className="sp500-banner-wrap">
-            <Sp500OverviewBanner
-              rwa={rwaQuery.data}
-              liveMarket={sp500LiveMarket.data}
-              onOpenShowcase={() => navigate("sp500")}
-            />
+            <Sp500OverviewBanner onOpenShowcase={() => navigate("sp500")} />
           </div>
         )}
         {section === "overview" && <OverviewCharts />}
@@ -660,9 +648,6 @@ function App() {
 
         {section === "sp500" && (
           <Sp500ShowcaseView
-            rwa={rwaQuery.data}
-            liveMarket={sp500LiveMarket.data}
-            loading={rwaQuery.loading}
             connected={transport}
             onSelectWallet={openWallet}
           />

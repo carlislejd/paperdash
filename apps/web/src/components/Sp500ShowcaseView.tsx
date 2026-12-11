@@ -15,14 +15,12 @@ import {
   getNyMarketClock,
   type Sp500Window,
 } from "../lib/sp500-moves";
+import { useAnalytics } from "../lib/use-analytics";
 import { useImageActions } from "../lib/use-image-actions";
 import { AssetLivePanel } from "./AssetLivePanel";
 import "./sp500.css";
 
 interface Props {
-  rwa: RwaSnapshotResponse | null;
-  liveMarket: AssetMarketResponse | null;
-  loading: boolean;
   connected: boolean;
   onSelectWallet: (address: string) => void;
 }
@@ -34,13 +32,15 @@ const WINDOWS: readonly { id: Sp500Window; label: string; title: string }[] = [
   { id: "live", label: "Live", title: "Streaming BBO" },
 ];
 
-export function Sp500ShowcaseView({
-  rwa,
-  liveMarket,
-  loading,
-  connected,
-  onSelectWallet,
-}: Props) {
+export function Sp500ShowcaseView({ connected, onSelectWallet }: Props) {
+  const rwaQuery = useAnalytics<RwaSnapshotResponse>("/api/rwa");
+  const sp500LiveMarket = useAnalytics<AssetMarketResponse>(
+    "/api/assets/2/market?window=15m",
+    { liveAsset: 2 },
+  );
+  const rwa = rwaQuery.data;
+  const liveMarket = sp500LiveMarket.data;
+  const loading = rwaQuery.loading;
   const [windowKey, setWindowKey] = useState<Sp500Window>("24h");
   const [showAnnotations, setShowAnnotations] = useState(true);
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
