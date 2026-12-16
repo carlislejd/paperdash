@@ -39,10 +39,8 @@ test("staker revenue highlights protocol-wide total and annual run rate from the
   await expect(panel).toContainText("Updated · Just now");
   // The investor-sized reward metric remains distinct from protocol revenue.
   await expect(page.locator(".metric-staker-yield")).toContainText("USDC / 1K staked PAPER");
-  const daily = page.getByRole("region", { name: "Daily staking rewards", exact: true });
-  await expect(daily).toContainText("Earlier daily history is unavailable");
-  await expect(daily.getByRole("table")).toHaveCount(0);
-  expect((await panel.boundingBox())!.y).toBeLessThan((await daily.boundingBox())!.y);
+  await expect(page.getByRole("region", { name: "Daily staking rewards" })).toHaveCount(0);
+  await expect(panel.getByRole("button", { name: /Expand .* chart/ })).toHaveCount(2);
   expect(reads).toBe(1);
 
   await panel.getByRole("button", { name: "How staker revenue is calculated" }).focus();
@@ -71,7 +69,7 @@ test("revenue calculation help supports mouse, keyboard and touch without shifti
   const panel = page.getByRole("region", { name: "Staker revenue", exact: true });
   const info = panel.getByRole("button", { name: "How staker revenue is calculated" });
   const explanation = panel.getByRole("tooltip");
-  const daily = page.getByRole("region", { name: "Daily staking rewards", exact: true });
+  const daily = page.locator(".paper-details");
   const paperHeading = page.getByRole("region", { name: "PAPER economics", exact: true }).getByRole("heading", { name: "PAPER", exact: true });
   await expect(metric(panel, "Annualized")).toHaveText("$5.88M");
   await page.evaluate(() => document.fonts.ready);
@@ -172,7 +170,7 @@ test("legacy and inconsistent annual rates cannot borrow the verified trading in
     await panel.getByRole("button", { name: "How staker revenue is calculated" }).focus();
     await expect(panel.getByRole("tooltip")).not.toContainText("24.25 hours");
     await expect(panel.getByRole("tooltip")).not.toContainText("Oct 10, 2026, 14:00:00 UTC");
-    await expect(page.getByRole("region", { name: "Daily staking rewards", exact: true }).getByRole("table")).toHaveCount(0);
+    await expect(panel.getByText("Save PNG")).toBeDisabled();
   }
 });
 
@@ -231,4 +229,39 @@ test("stale payloads and incoherent receipt clocks cannot present saved revenue 
   await expect(panel).toContainText("Awaiting data");
   await expect(metric(panel, "Total allocated")).toHaveText("$16.27K");
   await expect(metric(panel, "Annualized")).toHaveText("—");
+});
+
+test("staker revenue charts share a range and export both measures without extra reads", async ({page}) => {
+  const now = Date.UTC(2026, 11, 16, 17);
+  await page.clock.setFixedTime(now);
+  await mockSources(page);
+  let count = 0;
+  await page.route("**/api/paper/economics", route => {
+    count++;
+    const allocationCloses = Array.from({length: 40}, (_, i) => ({
+      time: Date.UTC(2026, 11, 16) - 1 - (39-i)*86400000, value: i === 18 ? null : 10000 + 140*i,
+    }));
+    return route.fulfill({json: {...paperEconomicsResponse(now), allocationCloses}});
+  });
+  await page.goto("/");
+  const card = page.locator(".staker-revenue");
+  await expect(card.getByText("30D")).toHaveAttribute("aria-pressed","true");
+  await expect(card.locator(".revenue-dates")).toHaveCount(2);
+  await card.getByText("All", {exact:true}).click();
+  await card.getByRole("button", {name:"Expand Annualized staking rewards chart"}).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toContainText("Available daily history");
+  await expect(dialog.getByRole("img")).toHaveAttribute("aria-label", /40 available observations in USDC \/ year/);
+  await dialog.getByRole("img").focus();
+  await page.keyboard.press("Home");
+  await expect(dialog.locator(".pc-chart-inspect")).toContainText("06 Nov");
+  await dialog.getByRole("button",{name:/Close Annualized/}).click();
+  await card.getByText("7D", {exact:true}).click();
+  await card.getByRole("button", {name:"Expand Rewards allocated chart"}).click();
+  await expect(dialog).toContainText("7 days");
+  await page.keyboard.press("Escape");
+  const download = page.waitForEvent("download");
+  await card.getByText("Save PNG").click();
+  expect((await download).suggestedFilename()).toBe("paperclub-staking-rewards.png");
+  expect(count).toBe(1);
 });

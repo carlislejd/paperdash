@@ -51,7 +51,7 @@ test("top-line rewards use observed USDC per 1K staked PAPER independently of th
   await expect(headline.getByRole("link")).toHaveCount(0);
   await expect(headline).not.toContainText(/APR|Paragon|PAPER price/);
   await expect(page.getByRole("textbox", { name: "PAPER price (USDC)" })).toHaveCount(0);
-  await expect(page.getByRole("region", { name: "Rewards allocated chart card", exact: true })).toContainText("Lifetime");
+  await expect(page.getByRole("region", { name: "Staker revenue", exact: true })).toContainText("USDC · lifetime");
   expect(reads).toBe(1);
   await headline.getByRole("button", { name: "How staking rewards are calculated" }).focus();
   const explanation = page.getByRole("tooltip");

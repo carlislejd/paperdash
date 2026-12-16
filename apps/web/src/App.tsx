@@ -275,7 +275,9 @@ function App() {
   const [ranking, setRanking] = useState(() => readDashboardRoute(location.search).metric);
   const shortcutTap = useRef<string | null>(null);
   const topics =
-    section === "assets"
+    section === "sp500"
+      ? "overview,asset:2"
+      : section === "assets"
       ? `overview,asset:${asset}`
       : section === "liquidations"
         ? "overview,liquidations"

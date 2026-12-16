@@ -52,7 +52,7 @@ export interface MarketConnection {
 }
 type SocketFactory = (url: string) => WebSocket;
 
-/** One shared socket, two subscriptions, latest-only buffers and bounded retry.
+/** One shared socket, one subscription per asset, latest-only buffers and bounded retry.
  * Quiet unchanged markets do not create points or imply a broken transport. */
 export class MarketFeed {
   private socket: WebSocket | null = null;

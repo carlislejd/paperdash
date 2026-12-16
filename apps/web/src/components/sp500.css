@@ -879,10 +879,28 @@
   .sp500-banner-metrics {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .sp500-tape-grid {
-    grid-template-columns: 1fr;
-  }
   .sp500-stage-card {
     padding: 16px;
   }
+}
+.sp500-exposure { font-size: .79rem; font-variant-numeric: tabular-nums; }
+.sp500-exposure > div { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 6px; }
+.sp500-exposure span:first-child { color: #426745; }
+.sp500-exposure span:last-child { color: #944d41; }
+.sp500-exposure-bar { background: #b66756; height: 9px; margin-top: 8px; overflow: hidden; border-radius: 5px; }
+.sp500-exposure-bar i { background: #506746; }
+.sp500-live-panel, .sp500-pool-card, .sp500-masthead-copy, .sp500-masthead-quote,
+.sp500-stage-card, .sp500-banner-left, .sp500-banner-right { min-width: 0; }
+.sp500-banner-footer, .sp500-pool-header { flex-wrap: wrap; }
+.sp500-view input { max-width: 100%; }
+.sp500-chart-svg:focus-visible { outline: 2px solid var(--gold); outline-offset: -3px; }
+@media (max-width: 620px) {
+  .sp500-lower-grid, .sp500-banner { grid-template-columns: minmax(0, 1fr); }
+  .sp500-tape-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .sp500-tape-card, .sp500-pool-kpi { padding: 12px; min-width: 0; overflow-wrap: anywhere; }
+  .sp500-tape-value, .sp500-pool-kpi strong { font-size: 1rem; }
+  .sp500-pool-card { padding: 15px; }
+  .sp500-chart-svg { height: 230px; }
+  .sp500-stage-toolbar, .sp500-stage-controls, .sp500-hover-hud, .sp500-contrib-row { flex-wrap: wrap; }
+  .sp500-window-tab, .sp500-action-btn { padding: 7px 10px; }
 }

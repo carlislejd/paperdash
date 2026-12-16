@@ -8,20 +8,30 @@ import { useAssetMarket } from "../lib/use-asset-market";
 import { AssetTradeGraph } from "./AssetTradeGraph";
 import { AnalyticsNotice } from "./AnalyticsShared";
 
-export function AssetLivePanel({
-  instrument,
-  connected,
-  onWallet,
-}: {
+interface PanelProps {
   instrument: number;
   connected: boolean;
   onWallet: (address: string) => void;
-}) {
+}
+
+export function AssetLivePanel(props: PanelProps) {
+  const panel = useLivePanel(props.instrument);
+  return <MarketPanel {...props} panel={panel} />;
+}
+
+export function useLivePanel(instrument: number) {
   const [window, setWindow] = useState<MarketWindow>("15m");
   const [segment, setSegment] = useState<MarketSegment>("all");
   const [activity, setActivity] = useState<MarketActivity>("all");
   const [minPnlUsd, setMinPnlUsd] = useState(1_000);
   const market = useAssetMarket(instrument, window, segment, minPnlUsd, activity);
+  return { market, window, setWindow, segment, setSegment, activity, setActivity, minPnlUsd, setMinPnlUsd };
+}
+
+export function MarketPanel({ instrument, connected, onWallet, panel }: PanelProps & {
+  panel: ReturnType<typeof useLivePanel>;
+}) {
+  const { market, window, setWindow, segment, setSegment, activity, setActivity, minPnlUsd, setMinPnlUsd } = panel;
   return (
     <>
       <AnalyticsNotice error={market.error} hasData={Boolean(market.data)} />

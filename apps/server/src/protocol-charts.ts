@@ -31,6 +31,38 @@ const DAY = 86400000;
 // that boundary, and always label such observed daily intervals as partial.
 const DAY_BOUNDARY_TOLERANCE = 60000;
 const YEAR = 365 * 86400000;
+const ALLOCATION_CLOSES = "paper-allocation-closes";
+type AllocationCloses = NonNullable<PaperEconomicsResponse["allocationCloses"]>;
+
+/** One daily column is enough for both revenue charts. The unfinished day
+ * always comes from the same exact summary as the two headlines. */
+export async function retainAllocationCloses(
+  store: Pick<Store, "get" | "put">,
+  history: z.infer<typeof protocolHistorySchema>,
+  now = Date.now(),
+) {
+  const { startMs, intervalMs, columns, source } = history;
+  const totals = columns.stakingRewards;
+  if (intervalMs !== DAY || startMs % DAY || source.asOfMs > now + 30_000 ||
+      !totals?.length || totals.length !== columns.tvl.length)
+    throw new Error("Invalid daily allocation history");
+  const closes: AllocationCloses = [];
+  let previous = 0;
+  for (let i = 0; i < totals.length; i++) {
+    const time = startMs + (i + 1) * DAY - 1;
+    if (time >= source.asOfMs) break;
+    if (time <= VERIFIED_TRADING_WINDOW.fromMs) continue;
+    const value = totals[i];
+    if (value !== null && value < previous)
+      throw new Error("Daily allocation counter regressed");
+    if (value !== null) previous = value;
+    closes.push({ time, value });
+  }
+  if (!closes.some(point => point.value !== null)) return;
+  const saved = await store.get<AllocationCloses>(ALLOCATION_CLOSES);
+  if (saved && saved.receivedAt > source.asOfMs) return;
+  await store.put(ALLOCATION_CLOSES, closes.slice(-2047), source.asOfMs);
+}
 // Official production deployment genesisMs, also returned by summary.source.genesis.
 // Keep this identity separate from the public trading cutoff used by rates.
 export { VERIFIED_PROTOCOL_GENESIS };
@@ -471,6 +503,7 @@ function series(
       return {
         time: row.time,
         value: value !== null && Number.isFinite(value) ? value : null,
+        ...(metric === "stakingRewards" && !delta ? { observedToMs: row.endpointAt } : {}),
         ...(discontinuity || reset ? { gapBefore: true } : {}),
         ...(row.time === hour ||
         !row.complete ||
@@ -506,12 +539,13 @@ export async function refreshProtocolCharts(
   store: Context & Pick<Store, "depositMetrics">,
   now = Date.now(),
 ): Promise<PanelPublication[]> {
-  const [histories, summaries, summary, deposits, onchain] = await Promise.all([
+  const [histories, summaries, summary, deposits, onchain, closes] = await Promise.all([
     store.history.protocolChartRows("history"),
     store.history.protocolChartRows("summary"),
     store.get<ProtocolSummary>("summary"),
     retainedDepositCharts(store, now),
     config.hyperevmEnabled ? store.get<OnchainPaperPublication>(ONCHAIN_PAPER_KEY) : Promise.resolve(null),
+    store.get<AllocationCloses>(ALLOCATION_CLOSES),
   ]);
   const sourceAt = summary?.value.source.at ?? null;
   const current = summary?.value ?? null;
@@ -559,6 +593,9 @@ export async function refreshProtocolCharts(
     pendingRewardsRaw: current?.paper.pendingRewards ?? null,
     stakeRatioBps: stakeRatioBps(current),
     annualized: annualizedStakingRevenue(current, now),
+    allocationCloses: current?.source.genesis === VERIFIED_TRADING_WINDOW.genesis
+      ? closes?.value.filter(point => point.time < current.source.at) ?? []
+      : [],
     stakingYield: await readStakerYield(store, current, now),
     stakingRewardHistory: await readStakingRewardHistory(store, now),
     series: {

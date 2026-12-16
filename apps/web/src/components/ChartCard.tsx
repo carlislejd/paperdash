@@ -48,6 +48,8 @@ export interface ChartCardProps {
   valueCaption?: string;
   valueTitle?: string;
   compact?: boolean;
+  /** Alternative inline trigger for charts embedded in a summary metric. */
+  preview?: React.ReactNode;
   bucketMs?: number;
   /** Sum only flows such as volume or daily allocations, never position snapshots. */
   aggregate?: "sum";
@@ -629,6 +631,18 @@ export function ChartCard(props: ChartCardProps) {
       aria-label={`${title} chart card`}
       title={compact ? exportCoverage : undefined}
     >
+      {props.preview ? (
+        <button
+          type="button"
+          ref={opener}
+          aria-label={`Expand ${title} chart`}
+          onClick={() => { reset(); setOpen(true); }}
+        >
+          {props.preview}
+          <ExpandIcon />
+        </button>
+      ) : (
+      <>
       <div className="pc-chart-body">
         <div className="pc-chart-heading">
           <h3>{title}</h3>
@@ -679,6 +693,8 @@ export function ChartCard(props: ChartCardProps) {
           </button>
         )}
       </div>
+      </>
+      )}
       {open &&
         createPortal(
           <dialog

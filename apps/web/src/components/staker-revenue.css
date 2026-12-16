@@ -54,8 +54,8 @@
 .staker-revenue dd { margin: 5px 0 0; }
 .staker-revenue dd strong {
   display: block;
-  color: #806293;
-  font-size: clamp(26px, 2.7vw, 40px);
+  color: inherit;
+  font-size: clamp(19px, 7.3cqw, 40px);
   font-weight: 600;
   line-height: 1.15;
   letter-spacing: -0.04em;
@@ -95,3 +95,69 @@
 .staker-revenue-method[hidden] { display: none; }
 .staker-revenue-method strong { color: var(--ink); }
 .staker-revenue-method p { margin: 6px 0; }
+.staker-revenue { container-type: inline-size; }
+.staker-revenue dl > div { color: #755492; min-width: 0; }
+.staker-revenue dl > div:first-child { color: #426745; padding-right: 14px; }
+.staker-revenue .pc-chart-card {
+  padding: 0;
+  border: none;
+  background: none;
+  margin-top: 12px;
+}
+.staker-revenue .pc-chart-card button {
+  display: block;
+  width: 100%;
+  color: inherit;
+  position: relative;
+  padding: 0;
+  cursor: zoom-in;
+}
+.staker-revenue .pc-chart-card button > svg:first-child {
+  width: 100%;
+  display: block;
+  height: clamp(55px, 17cqw, 95px);
+}
+.staker-revenue .pc-chart-card button > svg:last-child {
+  position: absolute;
+  right: 0;
+  top: -26px;
+  opacity: .7;
+  width: 13px;
+}
+.staker-revenue .pc-chart-card button:hover > svg:last-child { opacity: 1; }
+.revenue-dates {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 4px;
+  font-size: 10px;
+  color: var(--muted);
+}
+.revenue-empty {
+  display: grid;
+  place-items: center;
+  min-height: 72px;
+  font-size: 11px;
+  color: var(--muted);
+}
+.revenue-controls, .revenue-controls > div { display: flex; align-items: center; gap: 3px; }
+.revenue-controls { flex-wrap: wrap; margin: 16px 0 8px; }
+.revenue-controls > div { margin-right: auto; }
+.revenue-controls button {
+  border-radius: 4px;
+  color: #655075;
+  font-weight: 600;
+  font-size: 11px;
+  min-height: 30px;
+  padding: 4px 9px;
+}
+.revenue-controls > button { border: 1px solid #d8cfe0; }
+.revenue-controls button[aria-pressed=true], .revenue-controls button:hover:enabled { background: #e9e1ef; }
+.revenue-controls button:disabled { opacity: .5; cursor: default; }
+.staker-revenue input { max-width: 100%; }
+@container (max-width: 330px) {
+  .staker-revenue dl > div:first-child { padding-right: 8px; }
+  .staker-revenue dl > div + div { padding-left: 8px; }
+  .revenue-opening { display: none; }
+  .revenue-controls button { padding-inline: 6px; }
+  .staker-revenue dd small, .revenue-dates { font-size: 9px; }
+}

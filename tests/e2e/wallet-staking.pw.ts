@@ -152,7 +152,9 @@ test("an older refresh keeps claimed and pending rewards paired with the saved a
 
   const initialReads = reads;
   older = true;
-  await page.clock.runFor(16_000);
+  // Deliver one poll at a whole millisecond. Stepping through reconnect
+  // jitter can give the simulated Date.now() a fractional timestamp.
+  await page.clock.fastForward(16_000);
   await expect.poll(() => reads).toBeGreaterThan(initialReads);
   await expect(staking.locator("dd")).toHaveText([
     "10",
@@ -226,14 +228,14 @@ test("current staking share remains precise and falls when the pool grows withou
   await expect(staking).toContainText("An unchanged stake represents a smaller share when the staking pool grows.");
   const firstReads = reads;
   phase = 1;
-  await page.clock.runFor(16_000);
+  await page.clock.fastForward(16_000);
   await expect.poll(() => reads).toBeGreaterThan(firstReads);
   await expect(share.locator("dd")).toHaveAttribute("title", new RegExp(new Date(at + 16_000).toISOString().slice(11, 19)));
   await expect(staking.locator("dd").first()).toHaveText("1");
   await expect(share.locator("dd")).toHaveText("5 × 10⁻⁵%");
   const secondReads = reads;
   phase = 2;
-  await page.clock.runFor(16_000);
+  await page.clock.fastForward(16_000);
   await expect.poll(() => reads).toBeGreaterThan(secondReads);
   expect(await page.evaluate(() => Date.now())).toBe(at + 32000);
   await expect(share.locator("dd")).toHaveAttribute("title", new RegExp(new Date(at + 32_000).toISOString().slice(11, 19)));

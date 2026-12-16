@@ -36,6 +36,7 @@ import { refreshStakerYield } from "./staking-yield.js";
 import { refreshOnchainPaper } from "./onchain-paper.js";
 import { readHyperEvmPaperSnapshot, type HyperEvmPaperSnapshot } from "./hyperevm.js";
 import {
+  retainAllocationCloses,
   retainProtocolChartHistory,
   retainProtocolChartSummary,
   refreshProtocolCharts,
@@ -455,6 +456,13 @@ export class Collector {
       },
       true,
     );
+    this.loop("allocation-history", 3_600_000, async () => {
+      const history = await this.upstream.request(
+        "/query/protocol/history?interval=1d",
+        protocolHistorySchema,
+      );
+      await retainAllocationCloses(this.store, history);
+    });
     const historyIndexer = new HistoryIndexer(
       this.store.history,
       (path, schema) => this.upstream.request(path, schema),

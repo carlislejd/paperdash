@@ -193,18 +193,16 @@ test("house funds show signed billion values, retained gaps and PAPER independen
   ).toHaveText("-$10B");
   await expect(panel).toContainText("125.57M");
   await expect(panel).toContainText("$16.27K");
-  await expect(panel).toContainText("Rewards & dilution");
+  await expect(panel).not.toContainText("Rewards & dilution");
   await expect(panel).not.toContainText("Annualized reward allocations");
   const paper = panel.locator(".paper-details");
   await expect(paper.locator("h3")).toHaveText([
     "PAPER supply",
     "PAPER staked",
-    "Rewards allocated",
   ]);
   await expect(paper.locator(".pc-chart-headline > strong")).toHaveText([
     "125.57M",
     "0",
-    "$16.27K",
   ]);
   await expect(
     paper.locator(".pc-chart-headline > strong").first(),

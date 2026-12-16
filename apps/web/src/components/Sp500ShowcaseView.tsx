@@ -1,13 +1,13 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type {
-  AssetMarketResponse,
   RwaSnapshotResponse,
 } from "../../../../packages/shared/src/types";
 import { formatRawUsd, formatUsd, relativeTime, shortAddress } from "../lib/format";
-import { renderSp500MoveCardPng } from "../lib/sp500-export";
 import {
   analyzeSp500Moves,
+  sp500Paths,
   buildSp500Series,
+  formatImpulseSpan,
   formatNyTime,
   formatSignedPct,
   formatSignedPts,
@@ -17,7 +17,7 @@ import {
 } from "../lib/sp500-moves";
 import { useAnalytics } from "../lib/use-analytics";
 import { useImageActions } from "../lib/use-image-actions";
-import { AssetLivePanel } from "./AssetLivePanel";
+import { MarketPanel, useLivePanel } from "./AssetLivePanel";
 import "./sp500.css";
 
 interface Props {
@@ -29,47 +29,65 @@ const WINDOWS: readonly { id: Sp500Window; label: string; title: string }[] = [
   { id: "session", label: "Session", title: "NY Session (5m)" },
   { id: "24h", label: "24H", title: "24-Hour Tape (15m)" },
   { id: "5d", label: "5D", title: "5-Day Tape (1h)" },
-  { id: "live", label: "Live", title: "Streaming BBO" },
+  { id: "live", label: "Live", title: "Live · 15 min midpoint" },
 ];
+
+function longShare(pool?: RwaSnapshotResponse["pool"]) {
+  const total = pool?.totalOiRaw;
+  if (!total || !pool?.longOiRaw || BigInt(total) <= 0n) return null;
+  const size = BigInt(total);
+  return Number((BigInt(pool.longOiRaw) * 1000n + size / 2n) / size) / 10;
+}
+
+function Exposure({ pool }: { pool?: RwaSnapshotResponse["pool"] }) {
+  const share = longShare(pool);
+  return <div className="sp500-exposure">
+    <div>
+      <span>Long <b>{formatRawUsd(pool?.longOiRaw, true)}</b>{share !== null && ` · ${share.toFixed(1)}%`}</span>
+      <span>Short <b>{formatRawUsd(pool?.shortOiRaw, true)}</b>{share !== null && ` · ${(100 - share).toFixed(1)}%`}</span>
+    </div>
+    {share !== null && <div className="sp500-exposure-bar" aria-hidden="true"><i style={{width: share + "%"}} /></div>}
+  </div>;
+}
 
 export function Sp500ShowcaseView({ connected, onSelectWallet }: Props) {
   const rwaQuery = useAnalytics<RwaSnapshotResponse>("/api/rwa");
-  const sp500LiveMarket = useAnalytics<AssetMarketResponse>(
-    "/api/assets/2/market?window=15m",
-    { liveAsset: 2 },
-  );
+  const panel = useLivePanel(2);
+  const { points, price } = panel.market;
   const rwa = rwaQuery.data;
-  const liveMarket = sp500LiveMarket.data;
   const loading = rwaQuery.loading;
-  const [windowKey, setWindowKey] = useState<Sp500Window>("24h");
+  const [windowKey, setWindowKey] = useState<Sp500Window>(() => {
+    const key = new URLSearchParams(window.location.search).get("window");
+    return WINDOWS.find(w => w.id === key)?.id ?? "24h";
+  });
   const [showAnnotations, setShowAnnotations] = useState(true);
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
 
-  const clock = useMemo(() => getNyMarketClock(), [rwa?.receivedAt, liveMarket?.receivedAt]);
+  const clock = useMemo(() => getNyMarketClock(), [rwa?.receivedAt, price?.sourceAt]);
   const series = useMemo(
-    () => buildSp500Series(rwa, liveMarket, windowKey),
-    [rwa, liveMarket, windowKey],
+    () => buildSp500Series(rwa, { instrument: 2, price, points }, windowKey),
+    [rwa, price, points, windowKey],
   );
   const analysis = useMemo(() => analyzeSp500Moves(series), [series]);
-
-  const currentMark =
-    liveMarket?.price?.priceUsd ??
-    rwa?.market.markPx ??
-    analysis?.latestPrice ??
-    null;
-
-  const activeWindowMeta =
-    WINDOWS.find((w) => w.id === windowKey) ?? WINDOWS[1];
-
-  const isUp = (analysis?.netPts ?? rwa?.market.change24hPts ?? 0) >= 0;
-  const displayPts = analysis?.netPts ?? rwa?.market.change24hPts ?? null;
-  const displayPct = analysis?.netPct ?? rwa?.market.change24hPct ?? null;
-
-  const raisedDisplay =
-    rwa && rwa.seedRaise.publicRaisedRaw !== "0"
-      ? formatRawUsd(rwa.seedRaise.publicRaisedRaw, true)
-      : null;
-
+  const currentMark = series.at(-1)?.price ?? null;
+  const activeWindowMeta = WINDOWS.find(w => w.id === windowKey)!;
+  const isUp = (analysis?.netPts ?? 0) >= 0;
+  const displayPts = analysis?.netPts ?? null;
+  const displayPct = analysis?.netPct ?? null;
+  const lastTime = series.at(-1)?.time;
+  const delayed = windowKey === "live" ? panel.market.stale : Boolean(rwa?.stale || rwaQuery.error);
+  const partial = series.some((p, i) => i > 0 && p.gapBefore) ||
+    (windowKey === "session" && series[0]?.time !== clock.lastSessionOpenMs) ||
+    (windowKey === "24h" && (series[0]?.openTime ?? Infinity) > Date.now() - 86400000 + 900000) ||
+    (windowKey === "5d" && (series[0]?.openTime ?? Infinity) > Date.now() - 432000000 + 3600000);
+  const raisedDisplay = rwa?.seedRaise.publicRaisedRaw != null
+    ? formatRawUsd(rwa.seedRaise.publicRaisedRaw, true) : null;
+  const shareUrl = () => {
+    const url = new URL(window.location.pathname, window.location.origin);
+    url.searchParams.set("view", "sp500");
+    url.searchParams.set("window", windowKey);
+    return url.toString();
+  };
   const exportActions = useImageActions({
     capture: () => {
       if (!analysis) {
@@ -79,36 +97,44 @@ export function Sp500ShowcaseView({ connected, onSelectWallet }: Props) {
         analysis,
         window: windowKey,
         windowLabel: activeWindowMeta.title,
-        sessionLabel: clock.label,
-        seedRaiseUsd: raisedDisplay,
-        contributors: rwa?.seedRaise.contributors ?? 0,
-        now: Date.now(),
+        sessionLabel: delayed ? "Last available" : partial ? "Partial history" : "Hyperliquid reference",
+        openInterest: rwa?.pool.oiSourceAt ? formatRawUsd(rwa.pool.totalOiRaw, true) : null,
+        longSharePct: longShare(rwa?.pool),
+        oiTime: rwa?.pool.oiSourceAt ?? null,
+        now: lastTime!,
       };
       return {
         filename: `paperclub-sp500-${windowKey}-${new Date(frozen.now).toISOString().slice(0, 10)}.png`,
         title: `S&P 500 ${formatSp500Price(analysis.latestPrice)} (${formatSignedPct(analysis.netPct)})`,
         text: `S&P 500 ${activeWindowMeta.label}: ${formatSp500Price(analysis.latestPrice)} (${formatSignedPts(analysis.netPts)} / ${formatSignedPct(analysis.netPct)}) on papertrade.club`,
-        url: typeof window !== "undefined" ? window.location.href : "https://papertrade.club/?view=sp500",
-        render: () => renderSp500MoveCardPng(frozen),
+        url: shareUrl(),
+        render: async () => (await import("../lib/sp500-export")).renderSp500MoveCardPng(frozen),
       };
     },
-    getLink: () =>
-      typeof window !== "undefined"
-        ? window.location.href
-        : "https://papertrade.club/?view=sp500",
-    linkLabel: "SP500 view link",
+    getLink: shareUrl,
+    linkLabel: "S&P 500 chart",
     imageLabel: "SP500 Move Card",
   });
 
-  // Main interactive SVG chart geometry
+  const stage = useRef<HTMLDivElement>(null);
+  const [size, setSize] = useState({ width: 960, height: 360 });
+  useEffect(() => {
+    const observer = new ResizeObserver(([entry]) => {
+      const { width, height } = entry.contentRect;
+      if (width && height) setSize({ width, height });
+    });
+    if (stage.current) observer.observe(stage.current);
+    return () => observer.disconnect();
+  }, []);
+
+  // Size the viewBox to the actual plot so labels stay legible on phones.
   const chart = useMemo(() => {
     if (!analysis || analysis.points.length < 2) return null;
-    const width = 960;
-    const height = 360;
-    const left = 18;
-    const right = 874;
-    const top = 34;
-    const bottom = 318;
+    const { width, height } = size;
+    const left = width < 460 ? 10 : 18;
+    const right = width - (width < 460 ? 66 : 86);
+    const top = 28;
+    const bottom = height - 34;
     const plotW = right - left;
     const plotH = bottom - top;
 
@@ -129,10 +155,7 @@ export function Sp500ShowcaseView({ connected, onSelectWallet }: Props) {
       y: yOf(pt.price),
     }));
 
-    const linePath = coords
-      .map((c, i) => `${i === 0 ? "M" : "L"}${c.x.toFixed(1)},${c.y.toFixed(1)}`)
-      .join(" ");
-    const areaPath = `${linePath} L${coords[coords.length - 1].x.toFixed(1)},${bottom} L${coords[0].x.toFixed(1)},${bottom} Z`;
+    const { line: linePath, area: areaPath } = sp500Paths(pts, xOf, yOf, bottom);
 
     const impulsePath = analysis.biggestImpulse
       ? coords
@@ -152,7 +175,7 @@ export function Sp500ShowcaseView({ connected, onSelectWallet }: Props) {
       return { value, y: yOf(value) };
     });
 
-    const xTickCount = 5;
+    const xTickCount = Math.min(width < 460 ? 2 : width < 820 ? 3 : 5, coords.length);
     const xTicks = Array.from({ length: xTickCount }, (_, i) => {
       const idx = Math.min(
         coords.length - 1,
@@ -210,7 +233,7 @@ export function Sp500ShowcaseView({ connected, onSelectWallet }: Props) {
           })()
         : null,
     };
-  }, [analysis, windowKey]);
+  }, [analysis, windowKey, size]);
 
   const handlePointerMove = useCallback(
     (event: React.PointerEvent<SVGSVGElement>) => {
@@ -266,7 +289,7 @@ export function Sp500ShowcaseView({ connected, onSelectWallet }: Props) {
 
   const closesCountdown = useMemo(() => {
     const closesAt = rwa?.seedRaise.closesAt;
-    if (!closesAt) return null;
+    if (!closesAt || rwa?.seedRaise.launchedAt) return null;
     const targetMs = closesAt < 1e12 ? closesAt * 1000 : closesAt;
     const diff = targetMs - Date.now();
     if (diff <= 0) return "Raise closed";
@@ -275,7 +298,7 @@ export function Sp500ShowcaseView({ connected, onSelectWallet }: Props) {
     return hours >= 24
       ? `${Math.floor(hours / 24)}d ${hours % 24}h left`
       : `${hours}h ${mins}m left`;
-  }, [rwa?.seedRaise.closesAt]);
+  }, [rwa?.seedRaise.closesAt, rwa?.seedRaise.launchedAt, clock.nyTimeLabel]);
 
   return (
     <div className="sp500-view">
@@ -288,7 +311,7 @@ export function Sp500ShowcaseView({ connected, onSelectWallet }: Props) {
                 className={`sp500-pulse-dot${clock.isOpen ? " sp500-pulse-dot--open" : ""}`}
                 aria-hidden="true"
               />
-              Daily Markets · RWA Isolated Pool
+              Papertrade · Daily Markets
             </span>
             <span
               className={`sp500-session-pill${clock.isOpen ? " sp500-session-pill--open" : ""}`}
@@ -297,13 +320,16 @@ export function Sp500ShowcaseView({ connected, onSelectWallet }: Props) {
             </span>
           </div>
 
-          <h1 className="sp500-masthead-title">S&amp;P 500 Moves</h1>
+          <h1 className="sp500-masthead-title">S&amp;P 500</h1>
           <p className="sp500-masthead-sub">
-            High-leverage daily equity index sessions on Papertrade. Every swing,
-            impulsive burst, and session open pinned live on{" "}
-            <strong>xyz:SP500</strong> — export a clean broadsheet card with one
-            click.
+            Hyperliquid <strong>xyz:SP500</strong> reference prices · Papertrade positions and executions below
           </p>
+          <span className="sp500-banner-caption">
+            {delayed ? "Last available · " : ""}
+            {lastTime ? formatNyTime(lastTime, true) : loading ? "Loading prices…" : "No prices in this window"}
+            {lastTime && partial ? " · Partial history" : ""}
+          </span>
+          {rwaQuery.error && <button className="text-button" onClick={rwaQuery.refresh}>Retry market data</button>}
         </div>
 
         <div className="sp500-masthead-quote">
@@ -328,7 +354,7 @@ export function Sp500ShowcaseView({ connected, onSelectWallet }: Props) {
               disabled={!analysis || exportActions.busy}
               onClick={() => void exportActions.download()}
             >
-              {exportActions.busy ? "Rendering…" : "Save Move Card PNG"}
+              {exportActions.busy ? "Rendering…" : "Save PNG"}
             </button>
             <button
               type="button"
@@ -336,7 +362,7 @@ export function Sp500ShowcaseView({ connected, onSelectWallet }: Props) {
               disabled={!analysis || exportActions.busy}
               onClick={() => void exportActions.share()}
             >
-              Share Card
+              Share
             </button>
             <button
               type="button"
@@ -346,6 +372,7 @@ export function Sp500ShowcaseView({ connected, onSelectWallet }: Props) {
               Copy Link
             </button>
           </div>
+          {exportActions.manualLink && <input aria-label="S&P 500 chart link" readOnly value={exportActions.manualLink} onFocus={e => e.target.select()} />}
           {exportActions.message && (
             <span className="sp500-export-status">{exportActions.message}</span>
           )}
@@ -367,6 +394,7 @@ export function Sp500ShowcaseView({ connected, onSelectWallet }: Props) {
                 className="sp500-window-tab"
                 aria-pressed={windowKey === w.id}
                 onClick={() => {
+                  exportActions.reset();
                   setWindowKey(w.id);
                   setHoverIdx(null);
                 }}
@@ -383,13 +411,13 @@ export function Sp500ShowcaseView({ connected, onSelectWallet }: Props) {
               aria-pressed={showAnnotations}
               onClick={() => setShowAnnotations((v) => !v)}
             >
-              {showAnnotations ? "✦ Big Moves Annotated" : "○ Clean Curve"}
+              {showAnnotations ? "Hide labels" : "Show labels"}
             </button>
             <span className="sp500-banner-caption">{clock.detail}</span>
           </div>
         </div>
 
-        <div className="sp500-hover-hud">
+        <div className="sp500-hover-hud" aria-live="polite">
           {hovered ? (
             <>
               <span>
@@ -415,17 +443,16 @@ export function Sp500ShowcaseView({ connected, onSelectWallet }: Props) {
           ) : analysis?.biggestImpulse ? (
             <>
               <span>
-                Sharpest burst:{" "}
+                Largest move{" "}
                 <strong style={{ color: "#7b581e" }}>
                   {formatSignedPts(analysis.biggestImpulse.deltaPts)} (
                   {formatSignedPct(analysis.biggestImpulse.deltaPct)})
                 </strong>{" "}
-                in {analysis.biggestImpulse.spanMinutes}m
+                in {formatImpulseSpan(analysis.biggestImpulse)}
               </span>
               <span className="sp500-hover-hud-meta">
                 {formatNyTime(analysis.biggestImpulse.startTime)} →{" "}
-                {formatNyTime(analysis.biggestImpulse.endTime)} · Hover chart to
-                scrub
+                {formatNyTime(analysis.biggestImpulse.endTime)}
               </span>
             </>
           ) : (
@@ -437,13 +464,25 @@ export function Sp500ShowcaseView({ connected, onSelectWallet }: Props) {
           )}
         </div>
 
-        <div className="sp500-chart-wrap">
+        <div className="sp500-chart-wrap" ref={stage}>
           {chart ? (
             <svg
               className="sp500-chart-svg"
               viewBox={`0 0 ${chart.width} ${chart.height}`}
+              tabIndex={0}
+              preserveAspectRatio="none"
+              onPointerDown={handlePointerMove}
               onPointerMove={handlePointerMove}
-              onPointerLeave={() => setHoverIdx(null)}
+              onBlur={() => setHoverIdx(null)}
+              onKeyDown={event => {
+                if (!["Home", "End", "ArrowLeft", "ArrowRight", "Escape"].includes(event.key)) return;
+                event.preventDefault();
+                const last = chart.coords.length - 1;
+                const i = hoverIdx ?? last;
+                setHoverIdx(event.key === "Escape" ? null : event.key === "Home" ? 0 : event.key === "End" ? last
+                  : Math.max(0, Math.min(last, i + (event.key === "ArrowLeft" ? -1 : 1))));
+              }}
+              onPointerLeave={e => { if (e.pointerType !== "touch") setHoverIdx(null); }}
               role="img"
               aria-label={`S&P 500 ${activeWindowMeta.title} chart`}
             >
@@ -510,7 +549,7 @@ export function Sp500ShowcaseView({ connected, onSelectWallet }: Props) {
               ))}
 
               {/* NY Session Open reference */}
-              {showAnnotations && chart.openY !== null && (
+              {showAnnotations && chart.openY !== null && chart.width >= 520 && (
                 <g>
                   <line
                     x1={chart.left}
@@ -560,11 +599,12 @@ export function Sp500ShowcaseView({ connected, onSelectWallet }: Props) {
                 d={chart.linePath}
                 fill="none"
                 stroke={isUp ? "#506746" : "#a25b4e"}
+                vectorEffect="non-scaling-stroke"
                 strokeWidth="2.6"
                 strokeLinejoin="round"
               />
 
-              {/* Highlighted Biggest Impulse Ribbon */}
+              {/* Highlighted Largest move Ribbon */}
               {showAnnotations && chart.impulsePath && (
                 <g>
                   <path
@@ -575,7 +615,7 @@ export function Sp500ShowcaseView({ connected, onSelectWallet }: Props) {
                     strokeLinecap="round"
                     strokeLinejoin="round"
                   />
-                  {analysis?.biggestImpulse && chart.impulseMid && (
+                  {chart.width >= 600 && analysis?.biggestImpulse && chart.impulseMid && (
                     <>
                       <rect
                         x={Math.min(
@@ -604,7 +644,7 @@ export function Sp500ShowcaseView({ connected, onSelectWallet }: Props) {
                         fontFamily="JetBrains Mono, monospace"
                       >
                         {formatSignedPts(analysis.biggestImpulse.deltaPts)} ·{" "}
-                        {analysis.biggestImpulse.spanMinutes}m
+                        {formatImpulseSpan(analysis.biggestImpulse)}
                       </text>
                     </>
                   )}
@@ -802,7 +842,7 @@ export function Sp500ShowcaseView({ connected, onSelectWallet }: Props) {
         </div>
 
         <div className="sp500-tape-card sp500-tape-card--impulse">
-          <span className="sp500-tape-label">Biggest Impulse</span>
+          <span className="sp500-tape-label">Largest move</span>
           <strong
             className="sp500-tape-value"
             style={{
@@ -820,8 +860,8 @@ export function Sp500ShowcaseView({ connected, onSelectWallet }: Props) {
           </strong>
           <span className="sp500-tape-sub">
             {analysis?.biggestImpulse
-              ? `${formatSignedPct(analysis.biggestImpulse.deltaPct)} in ${analysis.biggestImpulse.spanMinutes}m · ${formatNyTime(analysis.biggestImpulse.endTime)}`
-              : "Scanning sharpest burst"}
+              ? `${formatSignedPct(analysis.biggestImpulse.deltaPct)} in ${formatImpulseSpan(analysis.biggestImpulse)} · ${formatNyTime(analysis.biggestImpulse.endTime)}`
+              : "Up to three observations"}
           </span>
         </div>
 
@@ -840,13 +880,13 @@ export function Sp500ShowcaseView({ connected, onSelectWallet }: Props) {
         </div>
 
         <div className="sp500-tape-card">
-          <span className="sp500-tape-label">xyz:SP500 Reference Tape</span>
+          <span className="sp500-tape-label">Hyperliquid volume</span>
           <strong className="sp500-tape-value">
             {formatUsd(rwa?.market.dayNtlVlm, true)}
           </strong>
           <span className="sp500-tape-sub">
             24h Notional · OI{" "}
-            {rwa?.market.openInterest && rwa.market.markPx
+            {rwa?.market.openInterest != null && rwa.market.markPx
               ? formatUsd(rwa.market.openInterest * rwa.market.markPx, true)
               : "—"}
           </span>
@@ -855,11 +895,14 @@ export function Sp500ShowcaseView({ connected, onSelectWallet }: Props) {
 
       {/* ── Lower Broadsheet: Live Execution Stream + RWA Pool/Seed Raise ── */}
       <section className="sp500-lower-grid">
-        <AssetLivePanel
+        <div className="sp500-live-panel">
+        <MarketPanel
+          panel={panel}
           instrument={2}
           connected={connected}
           onWallet={onSelectWallet}
         />
+        </div>
 
         <aside
           className="sp500-pool-card"
@@ -867,50 +910,42 @@ export function Sp500ShowcaseView({ connected, onSelectWallet }: Props) {
         >
           <div className="sp500-pool-header">
             <div>
-              <h2 className="sp500-pool-title">RWA Isolated Pool</h2>
+              <h2 className="sp500-pool-title">Papertrade positions</h2>
               <span className="sp500-banner-caption">
-                Separate house bankroll backing Daily Markets
+                RWA pool · {rwa?.pool.oiSourceAt
+                  ? `${Date.now() - rwa.pool.oiSourceAt > 120_000 ? "Last available · " : ""}${relativeTime(rwa.pool.oiSourceAt)}`
+                  : "Awaiting exposure"}
               </span>
             </div>
             <span className="sp500-brass-pill">
-              {rwa?.seedRaise.state ?? "Loading"}
+              {rwa?.seedRaise.state ?? (loading ? "Loading" : "Unavailable")}
               {closesCountdown ? ` · ${closesCountdown}` : ""}
             </span>
           </div>
 
           <div className="sp500-pool-kpis">
             <div className="sp500-pool-kpi">
-              <span>Seed Raised</span>
-              <strong>
-                {rwa
-                  ? formatRawUsd(rwa.seedRaise.publicRaisedRaw, true)
-                  : "—"}
-              </strong>
+              <span>Open interest</span>
+              <strong>{formatRawUsd(rwa?.pool.totalOiRaw, true)}</strong>
             </div>
             <div className="sp500-pool-kpi">
-              <span>LP Contributors</span>
-              <strong>
-                {rwa ? rwa.seedRaise.contributors.toLocaleString("en-US") : "—"}
-              </strong>
-            </div>
-            <div className="sp500-pool-kpi">
-              <span>RWA Open Positions</span>
-              <strong>{rwa ? rwa.pool.openPositionCount : "—"}</strong>
-            </div>
-            <div className="sp500-pool-kpi">
-              <span>SP500 Papertrade OI</span>
-              <strong>
-                {rwa && rwa.pool.totalOiRaw !== "0"
-                  ? formatRawUsd(rwa.pool.totalOiRaw, true)
-                  : "Pre-Launch"}
-              </strong>
+              <span>Open positions</span>
+              <strong>{rwa?.pool.openPositionCount?.toLocaleString("en-US") ?? "—"}</strong>
             </div>
           </div>
+          <Exposure pool={rwa?.pool} />
+          <div className="sp500-rules-list">
+            <div className="sp500-rule"><span>Available bankroll</span><strong>{formatRawUsd(rwa?.pool.bankrollAvailableRaw, true)}</strong></div>
+            <div className="sp500-rule"><span>Queued payouts</span><strong>{formatRawUsd(rwa?.pool.totalQueuedRaw, true)}</strong></div>
+            <div className="sp500-rule"><span>Public contributions</span><strong>{raisedDisplay ?? "—"}</strong></div>
+            <div className="sp500-rule"><span>Public capital accepted</span><strong>{formatRawUsd(rwa?.seedRaise.publicAcceptedRaw, true)}</strong></div>
+          </div>
+          {rwa?.summaryAt && <span className="sp500-banner-caption">Pool summary · {Date.now() - rwa.summaryAt > 120_000 && "Last available · "}{relativeTime(rwa.summaryAt)}</span>}
 
           {raiseSpark && (
             <div className="sp500-raise-chart">
               <div className="sp500-raise-chart-head">
-                <span>Seed Raise Curve</span>
+                <span>Public seed raise · {rwa?.seedRaise.contributors?.toLocaleString("en-US") ?? "—"} contributors</span>
                 <span className="sp500-price-mono">
                   {formatUsd(raiseSpark.maxV, true)} peak
                 </span>
@@ -939,30 +974,11 @@ export function Sp500ShowcaseView({ connected, onSelectWallet }: Props) {
             </div>
           )}
 
-          <div className="sp500-rules-list">
-            <div className="sp500-rule">
-              <span>Session Window</span>
-              <strong>09:30–16:00 ET (NY)</strong>
-            </div>
-            <div className="sp500-rule">
-              <span>Settlement</span>
-              <strong>Randomized &lt;5m Close</strong>
-            </div>
-            <div className="sp500-rule">
-              <span>LP Risk Isolation</span>
-              <strong>Separate RWA Bankroll</strong>
-            </div>
-            <div className="sp500-rule">
-              <span>Per-Session Cap</span>
-              <strong>1.2× LP Balance</strong>
-            </div>
-          </div>
-
           {rwa && rwa.seedRaise.activity.length > 0 && (
             <div>
               <div className="sp500-raise-chart-head" style={{ marginBottom: 8 }}>
-                <span>Recent RWA Pool Deposits</span>
-                <span>Click wallet to inspect</span>
+                <span>Seed contributions & withdrawals</span>
+                <span>{rwa.seedRaise.activityAt ? relativeTime(rwa.seedRaise.activityAt) : "Wallet activity"}</span>
               </div>
               <div className="sp500-contrib-list">
                 {rwa.seedRaise.activity.slice(0, 6).map((item, idx) => (

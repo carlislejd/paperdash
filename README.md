@@ -76,7 +76,7 @@ Position cards reuse retained wallet outcomes and the current wallet snapshot th
 
 Source money values remain integer decimal strings. UI amounts are formatted from those strings; chart coordinates and source-provided approximate trade displays are not an independent accounting ledger.
 
-Assets show BTC/ETH entry-notional open interest, long/short notional shares, retained OI history and observed executions in the last 24 hours. The collector polls one shared current-market publication every five seconds and saves minute samples; browsing assets never downloads upstream history. Activity projections are committed with observations and backfilled once with a durable cursor. Minute aggregates plus exact time-boundary records answer rolling-window queries. API snapshots use compression and conditional browser revalidation.
+Assets show BTC, ETH and SP500 entry-notional open interest, long/short notional shares, retained OI history and observed executions in the last 24 hours. The collector polls the BTC and ETH publication every five seconds and reads SP500 exposure separately from the RWA pool. It saves minute samples whenever fresh data is available. Browsing assets never downloads upstream history. Activity projections are committed with observations and backfilled once with a durable cursor. Minute aggregates plus exact time-boundary records answer rolling-window queries. API snapshots use compression and conditional browser revalidation.
 
 The leaderboard defaults to the protocol's `totalWindowedPnl` for `window=24h`. Volume and execution-count rankings use our retained observations over a rolling 24 hours; all three can open a wallet. The asset and leaderboard tabs are directly linkable with `?view=assets` and `?view=leaderboard`.
 

@@ -29,7 +29,7 @@ export interface FollowingStore {
     retryAt?: number,
   ): Promise<void>;
   completeWatch(address: string, receivedAt: number): Promise<void>;
-  /** Recent BTC/ETH opening wallets whose profit classification needs a refresh. */
+  /** Recent BTC/ETH/SP500 wallets whose profit classification needs a refresh. */
   profitRefreshCandidates(after: string, now?: number): Promise<string[]>;
   activity(
     addresses: string[],
@@ -193,13 +193,13 @@ function createFollowing(db: Db): FollowingStore {
       const validPnl = db.pg
         ? "pnl ~ '^(0|[1-9][0-9]*|-[1-9][0-9]*)$'"
         : "(pnl='0' OR (substr(pnl,1,1) BETWEEN '1' AND '9' AND pnl NOT GLOB '*[^0-9]*') OR (substr(pnl,1,1)='-' AND substr(pnl,2,1) BETWEEN '1' AND '9' AND substr(pnl,2) NOT GLOB '*[^0-9]*'))";
-      // Two indexed instrument/time ranges bound this to the actual one-hour
+      // Indexed instrument/time ranges bound this to the actual one-hour
       // active trading cohort. The cursor rotates missing accounts too, so a deleted
       // wallet cannot monopolize the repair lane. No historical jobs are queued.
       const rows = await db.rows<{ wallet: string }>(
         `WITH recent AS MATERIALIZED (
           SELECT DISTINCT ${wallet} AS wallet FROM ${db.prefix}trade_observations r
-          WHERE ${instrument} IN (?,?) AND r.source_at>=? AND r.source_at<=? AND ${kind} IN ('open','close','liq')
+          WHERE ${instrument} IN (?,?,?) AND r.source_at>=? AND r.source_at<=? AND ${kind} IN ('open','close','liq')
         ), accounts AS MATERIALIZED (
           SELECT w.wallet,${address} AS account_address,${pnl} AS pnl,s.received_at,
             CASE WHEN ${pnlString} THEN 1 ELSE 0 END AS pnl_is_string
@@ -210,7 +210,7 @@ function createFollowing(db: Db): FollowingStore {
           account_address=wallet AND pnl_is_string=1 AND length(pnl)<=79 AND ${validPnl}
           AND received_at>=? AND received_at<=?,false)
         ORDER BY CASE WHEN wallet>? THEN 0 ELSE 1 END,wallet LIMIT 25`,
-        [db.pg ? "0" : 0, db.pg ? "1" : 1, Math.max(0, now - 3600000), now,
+        [db.pg ? "0" : 0, db.pg ? "1" : 1, db.pg ? "2" : 2, Math.max(0, now - 3600000), now,
           Math.max(0, now - 240000), now, after],
       );
       return rows.map((row) => row.wallet);

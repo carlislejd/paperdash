@@ -32,7 +32,8 @@ export interface ProtocolSummary {
     openedAt: number | null;
     closesAt: number | null;
     launchedAt: number | null;
-    publicRaisedRaw: Raw;
+    publicRaisedRaw?: Raw;
+    publicAcceptedRaw?: Raw;
     [key: string]: unknown;
   };
 }
@@ -219,6 +220,7 @@ export interface AssetOiSample {
   receivedAt: number;
 }
 export interface AssetSummary {
+  oiSourceAt?: number;
   instrument: number;
   symbol: string;
   openInterest: {
@@ -562,7 +564,7 @@ export interface ProtocolChartPoint {
   value: number | null;
   gapBefore?: boolean;
   partial?: boolean;
-  /** Actual cumulative endpoints used for a daily change, when available. */
+  /** Actual observation endpoints for changes and cumulative allocations. */
   observedFromMs?: number;
   observedToMs?: number;
   /** Exact 18-decimal endpoint difference, when both endpoints retain raw values. */
@@ -660,6 +662,8 @@ export interface PaperEconomicsResponse {
   /** Same-summary staked/supply ratio, truncated to integer basis points. */
   stakeRatioBps: number | null;
   annualized: AnnualizedStakingRevenue;
+  /** Approximate lifetime USDC totals at completed UTC day closes, before today's live summary. */
+  allocationCloses?: { time: number; value: number | null }[];
   /** Additive rollout field, independent of allocated protocol revenue. */
   stakingYield?: AnnualizedStakerYield;
   /** Collector-owned daily observed rewards; unavailable before capture began. */
@@ -745,6 +749,8 @@ export interface LiquidationsResponse {
 }
 
 export interface Sp500Candle {
+  /** Capture time for an unfinished bar, even when later refreshes fail. */
+  observedAt?: number;
   time: number;
   closeTime: number;
   open: number;
@@ -772,23 +778,27 @@ export interface SeedRaiseSnapshot {
   openedAt: number | null;
   closesAt: number | null;
   launchedAt: number | null;
-  publicRaisedRaw: Raw;
-  contributors: number;
+  publicRaisedRaw: Raw | null;
+  publicAcceptedRaw?: Raw | null;
+  contributors: number | null;
+  historyAt?: number;
+  activityAt?: number;
   history: SeedRaiseHistoryPoint[];
   activity: SeedRaiseActivityItem[];
 }
 
 export interface RwaPoolSnapshot {
-  cashRaw: Raw;
-  bankrollAvailableRaw: Raw;
-  totalQueuedRaw: Raw;
-  queuePendingCount: number;
-  sideBucketRaw: Raw;
-  trackedLpRaw: Raw;
-  openPositionCount: number;
-  longOiRaw: Raw;
-  shortOiRaw: Raw;
-  totalOiRaw: Raw;
+  cashRaw: Raw | null;
+  bankrollAvailableRaw: Raw | null;
+  totalQueuedRaw: Raw | null;
+  queuePendingCount: number | null;
+  sideBucketRaw: Raw | null;
+  trackedLpRaw: Raw | null;
+  openPositionCount: number | null;
+  longOiRaw: Raw | null;
+  shortOiRaw: Raw | null;
+  totalOiRaw: Raw | null;
+  oiSourceAt?: number | null;
 }
 
 export interface Sp500MarketSnapshot {
@@ -804,6 +814,8 @@ export interface Sp500MarketSnapshot {
   openInterest: number | null;
   fundingRate: number | null;
   sourceAt: number | null;
+  quoteType?: "mark" | "mid" | "candle";
+  candlesAt?: number;
   candles5m: Sp500Candle[];
   candles15m: Sp500Candle[];
   candles1h: Sp500Candle[];
@@ -812,6 +824,7 @@ export interface Sp500MarketSnapshot {
 export interface RwaSnapshotResponse {
   receivedAt: number;
   stale: boolean;
+  summaryAt?: number | null;
   market: Sp500MarketSnapshot;
   pool: RwaPoolSnapshot;
   seedRaise: SeedRaiseSnapshot;

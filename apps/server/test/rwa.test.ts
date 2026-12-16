@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createStore, type Store } from "../src/store.js";
 import { readRwaSnapshot, refreshRwaSnapshot, RWA_SNAPSHOT_KEY } from "../src/rwa.js";
-import type { ProtocolSummary } from "../../../packages/shared/src/types.js";
+import { refreshMarkets } from "../src/market.js";
+import { readAssets, refreshAssetAnalytics } from "../src/assets.js";
 import type { Upstream } from "../src/upstream.js";
 
 const now = 1_796_900_000_000;
@@ -38,8 +39,8 @@ function mockFetcher(bodyMap: Record<string, unknown>): typeof fetch {
 
 function mockUpstream(responses: Record<string, unknown>): Upstream {
   return {
-    request: vi.fn(async (path: string) => {
-      if (path in responses) return responses[path];
+    request: vi.fn(async (path: string, schema) => {
+      if (path in responses) return schema.parse(responses[path]);
       throw new Error(`Unexpected upstream path: ${path}`);
     }),
   } as unknown as Upstream;
@@ -145,6 +146,35 @@ describe("RWA & S&P 500 snapshot collector", () => {
     expect(stored).not.toBeNull();
   });
 
+  it("reads named RWA columns and preserves zero, missing data and anonymous events", async () => {
+    const store = await memory();
+    const upstream = mockUpstream({
+      "/state/house/current?pool=rwa": {
+        ok: true, sourceAsOfMs: now - 389, head: [now - 389,100,0,0,123,456],
+        heads: { "1000": { baseTimeMs: now - 2000, timeOffsetsMs: [0,1000],
+          columns: { l_SP500: [99,0], s_SP500: [88,12.25] } } },
+      },
+      "/query/seed-raise/history": { raised: [[now, 12, 9]], contributors: 1 },
+      "/query/seed-raise/activity": [
+        { kind: "payout", account: null, timeMs: now, amount: "15" },
+        { kind: "withdraw", account: "0x" + "A".repeat(40), timeMs: now, amount: "125" },
+      ],
+    });
+    const fetcher = mockFetcher({});
+    const snap = await refreshRwaSnapshot(store, upstream, now, fetcher);
+    expect(snap.pool).toMatchObject({ longOiRaw: "0", totalOiRaw: "12250000000000000000", oiSourceAt: now - 389 });
+    expect(snap.seedRaise.history[0].raisedUsd).toBe(12);
+    expect(snap.seedRaise.activity.map(a => a.kind)).toEqual(["withdraw"]);
+    await refreshAssetAnalytics(store, now);
+    const asset = (await readAssets(store, now)).assets.find(a => a.instrument === 2);
+    expect(asset?.openInterest).toMatchObject({ longSharePct: 0, shortSharePct: 100 });
+    expect(asset?.history.at(-1)?.sourceAt).toBe(now - 389);
+    const fallback = await refreshRwaSnapshot(store, mockUpstream({}), now + 20000, fetcher);
+    expect(fallback.pool).toEqual(snap.pool);
+    expect(fallback.market.sourceAt).toBeNull();
+    expect((await readRwaSnapshot(await memory(), now)).pool.totalOiRaw).toBeNull();
+  });
+
   it("overlays fresher live BBO quotes on readRwaSnapshot and preserves last good state on upstream failure", async () => {
     const store = await memory();
     const initialFetcher = mockFetcher({
@@ -168,7 +198,10 @@ describe("RWA & S&P 500 snapshot collector", () => {
       receivedAt: now + 5_000,
     });
 
+    await refreshMarkets(store, now + 5_500);
+    const scans = vi.spyOn(store.market, "read");
     const read = await readRwaSnapshot(store, now + 6_000);
+    expect(scans).not.toHaveBeenCalled();
     expect(read.stale).toBe(false);
     expect(read.market.markPx).toBe(7025.0);
     expect(read.market.change24hPts).toBeCloseTo(75.0, 4);
@@ -184,5 +217,8 @@ describe("RWA & S&P 500 snapshot collector", () => {
       failingFetcher,
     );
     expect(afterFail.market.markPx).toBe(7000.0);
+    expect(afterFail.market.sourceAt).toBe(now);
+    await refreshRwaSnapshot(store, failingUpstream, now + 200_000, failingFetcher);
+    expect((await readRwaSnapshot(store, now + 200_001)).stale).toBe(true);
   });
 });

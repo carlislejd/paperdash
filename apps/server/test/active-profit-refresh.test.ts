@@ -57,6 +57,13 @@ async function targetNext(store: Store) {
 }
 
 describe("active trader profit refresh", () => {
+  it("includes wallets active only in SP500", async () => {
+    const store = await setup();
+    const wallet = segmentWallet(37);
+    await store.recordTrade(sampleTrade("sp500:37", { instrument: 2, wallet, ts: now - 1_000 }));
+    expect(await store.following.profitRefreshCandidates("", now)).toEqual([wallet]);
+  });
+
   it("backfills 800 active opening wallets in nine bounded source requests without viewers or history jobs", async () => {
     const store = await setup();
     for (let n = 1; n <= 800; n++)

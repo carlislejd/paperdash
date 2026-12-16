@@ -56,7 +56,6 @@ test("chain balances and rewards age independently while protocol allocations an
   await page.goto("/");
   const paper = page.getByRole("region", { name: "PAPER economics", exact: true });
   const headline = page.locator(".metric-staker-yield");
-  const rewards = page.getByRole("region", { name: "Daily staking rewards", exact: true });
   const allocation = paper.getByRole("region", { name: "Staker revenue", exact: true });
   const supply = paper.getByRole("region", { name: "PAPER supply chart card", exact: true });
   const staked = paper.getByRole("region", { name: "PAPER staked chart card", exact: true });
@@ -68,10 +67,8 @@ test("chain balances and rewards age independently while protocol allocations an
   await expect(supply.locator(".pc-chart-headline")).toContainText("Onchain");
   await expect(staked.locator(".pc-chart-headline")).toContainText("60.00% of supply · Onchain");
   await expect(supply.locator(".pc-chart-headline")).not.toContainText("last available");
-  await expect(rewards.locator(".staking-reward-history-status")).toContainText("Updated");
-  await expect(rewards.locator(".staking-reward-amount")).toHaveText("$0.25");
   await expect(allocation.locator(".staker-revenue-status")).toContainText("Last available");
-  await expect(allocatedChart.locator(".pc-chart-footer")).toContainText("Last available");
+  await expect(allocatedChart.getByRole("button")).toBeVisible();
   // These plots still show API history, independently of the onchain headlines.
   await expect(supply.locator(".pc-chart-footer")).toContainText("Last available");
   await expect(paper.getByRole("status")).toContainText("Protocol allocations and history are delayed");
@@ -86,11 +83,9 @@ test("chain balances and rewards age independently while protocol allocations an
   await expect(headline.locator(".staker-yield-delayed")).toHaveText(/Rewards delayed$/);
   await expect(supply.locator(".pc-chart-headline")).toContainText("Onchain · last available");
   await expect(staked.locator(".pc-chart-headline")).toContainText("Onchain · last available");
-  await expect(rewards.locator(".staking-reward-history-status")).toContainText("Last available");
   await expect(allocation.locator(".staker-revenue-status")).toContainText("Last available");
   await expect(headline.locator(":scope > strong")).toHaveText("$25.00");
   await expect(supply.locator(".pc-chart-headline > strong")).toHaveText("1.5M");
-  await expect(rewards.locator(".staking-reward-amount")).toHaveText("$0.25");
   expect(forbiddenReads).toEqual([]);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
   await paper.screenshot({ path: `/tmp/paperclub-onchain-delayed-${testInfo.project.name}.png` });

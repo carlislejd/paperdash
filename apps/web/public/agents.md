@@ -43,7 +43,7 @@ The CLI prints one JSON object: `{command,url,fetchedAt,data}`. Direct API respo
 | Most trades in the last 24 hours, by wallet | `/api/leaderboard?metric=trades&page=0` | `rows[].tradeCount` |
 | Most observed volume in the last 24 hours, by wallet | `/api/leaderboard?metric=volume&page=0` | `rows[].volumeUsd` |
 | Observed trade counts and volume over the last 24 hours | `/api/assets` | `assets[].activity.counts`, `.notionalUsd`, `.windowFrom`, `.windowTo` |
-| BTC/ETH open interest and long/short share | `/api/assets` | `assets[].openInterest` |
+| BTC, ETH and SP500 open interest and long/short share | `/api/assets` | `assets[].openInterest` |
 | Wallet balances, staking and initial history pages | `/api/wallets/ADDRESS` | `snapshot`, `cashflows`, `trades`, `portfolio` |
 | Wallet initial margin near recorded bust prices | `/api/wallets/ADDRESS` | `marginRisk.assets[].bands`, `.totals`, `.nearest`, snapshot/reference clocks and `coverage` |
 | Retained summaries and recent activity for selected wallets | `/api/wallets/batch?addresses=ADDRESS,ADDRESS` | `rows[].account`, each row's `receivedAt`/`stale`, and `activity` |
@@ -59,7 +59,9 @@ The CLI prints one JSON object: `{command,url,fetchedAt,data}`. Direct API respo
 | Hourly TVL, volume, open-position and PAPER charts | `/api/protocol/charts` | `series`, `intervalMs`, per-series `coverage` |
 | Average holding time and leverage | `/api/position-metrics` or `/api/wallets/ADDRESS/position-metrics` | Returned metrics and their coverage; based on indexed closed-position history |
 
-Replace `ADDRESS` with a complete 42-character `0x` hexadecimal wallet address. Asset IDs: `0` = BTC, `1` = ETH.
+Replace `ADDRESS` with a complete 42-character `0x` hexadecimal wallet address. Asset IDs: `0` = BTC, `1` = ETH, `2` = SP500.
+
+The [S&P 500 view](https://papertrade.club/?view=sp500) uses `/api/rwa`. Papertrade exposure is in `pool.longOiRaw`, `pool.shortOiRaw` and `pool.totalOiRaw` with timestamp `pool.oiSourceAt`. The Hyperliquid xyz:SP500 reference market has its own clock and open interest. Use only the pool figures for Papertrade positions. Public seed contributions and accepted capital are separate amounts.
 
 ### Top PnL example
 
@@ -99,7 +101,7 @@ node paperclub.mjs leaderboard --metric trades --page 0 --pretty
 node paperclub.mjs liquidations --asset BTC --pretty
 ```
 
-For BTC or ETH, use the matching entry in `/api/assets`. Report `activity.counts.total` and the actual `activity.windowFrom` / `windowTo` bounds. For the combined BTC+ETH count, sum those two totals only when both activities are available and both window bounds match. Include the stale state and coverage in the answer.
+For BTC, ETH or SP500, use the matching entry in `/api/assets`. Report `activity.counts.total` and the actual `activity.windowFrom` / `windowTo` bounds. For the combined BTC+ETH count, sum those two totals only when both activities are available and both window bounds match. Include the stale state and coverage in the answer.
 
 These counts mean **observed executions**, including opens, closes and liquidations. They are not unique positions, round trips, wallet counts or a guaranteed complete protocol ledger.
 
@@ -116,7 +118,7 @@ Supported windows today:
 
 Do not count `/api/overview.trades`, `activity.recent`, liquidation `items`, leaderboard rows, or market-view trades as a full total. These are limited lists. `assets BTC` in the CLI selects the capped recent market view, not BTC's full 24-hour count; use `assets` and select BTC from the response.
 
-For chart highlights, `/api/assets/0/market?window=15m` (BTC) or `/api/assets/1/market?window=15m` (ETH) accepts `window=5m|15m|1h`, defaulting to `1h`. Its optional `chartSample` contains up to two large, priced observations per time bucket across the selected window (at most 62 trades), with explicit bounds and `partial: true`. These are sampled highlights, **not execution counts for that window**. The separate `trades` list remains capped at 200 recent observations. If `chartSample` is absent, window-wide highlights are unavailable; do not infer them from the recent list.
+For chart highlights, `/api/assets/0/market?window=15m` (BTC), `/api/assets/1/market?window=15m` (ETH) or `/api/assets/2/market?window=15m` (SP500) accepts `window=5m|15m|1h`, defaulting to `1h`. Its optional `chartSample` contains up to two large, priced observations per time bucket across the selected window (at most 62 trades), with explicit bounds and `partial: true`. These are sampled highlights, **not execution counts for that window**. The separate `trades` list remains capped at 200 recent observations. If `chartSample` is absent, window-wide highlights are unavailable; do not infer them from the recent list.
 
 The market endpoint also accepts `segment=all|profitable`, defaulting to `all`. Profitable filters position openings before sampling to wallets with strictly positive latest checked lifetime realized trading P&L across markets. Rewards and unrealized P&L do not qualify a wallet. This is current classification, not evidence that a wallet was profitable when it entered. `segmentCoverage` counts unique opening wallets across the retained hour and reports classification time, known/profitable/unknown counts and account receipt bounds. Account summaries older than five minutes, missing or invalid remain unknown and are excluded. Coverage remains partial. Older responses without segment metadata cannot establish a profitable cohort; never substitute the unfiltered list for it. This filter does not change the separate rolling-24h all-trader activity totals.
 
@@ -138,7 +140,7 @@ Wallet staking: `snapshot.paper.staked` is staked PAPER; `snapshot.lifetime.pape
 
 Wallet UI and P&L cards show unrecovered trading loss as `max(0, -(lifetime realized trading P&L + claimed rewards + verified pending rewards))`, in USDC. This excludes open P&L and any value assigned to PAPER holdings. Missing rewards remain unavailable, not zero; retained stale inputs are labeled Last available. Tiny positive losses must not round to zero. Paragon valuations and PAPER break-even sale prices are no longer displayed.
 
-The overview staking headline is historical annualized USDC rewards per 1,000 staked PAPER, based on observed accumulator changes, not percent APR. The separate Staker revenue card highlights lifetime USDC allocated to all stakers and the verified protocol-wide annualized allocation rate; it is not a per-token yield or total of claims. Its calculation details show exact elapsed hours, the source interval and daily average. `stakingRewardHistory` supplies observed UTC daily USDC rewards per 1,000 staked PAPER with actual interval bounds and partial/missing flags. Earlier daily per-token history is not fabricated from protocol allocations or the lifetime rate. Optional `stakingRewardHistory.days[].participation` gives exact 18-decimal PAPER supply and total-stake endpoints (`supplyFromRaw`, `supplyToRaw`, `stakedFromRaw`, `stakedToRaw`) for the identical reward interval. Use `(to − from) / from × 100` for net growth percentages only when the starting value is positive. Legacy or conflicting observations leave participation unavailable; never substitute hourly bars with different endpoints. Supply growth and USDC rewards are different units and must not be subtracted as net yield.
+The overview staking headline is historical annualized USDC rewards per 1,000 staked PAPER, based on observed accumulator changes, not percent APR. The separate Staker revenue card highlights lifetime USDC allocated to all stakers and the verified protocol-wide annualized allocation rate; it is not a per-token yield or total of claims. Its calculation details show exact elapsed hours, the source interval and daily average. The 30D and All charts use `allocationCloses` for completed UTC days. The latest point uses the summary timestamp, and every annualized point uses elapsed time since trading launch. `stakingRewardHistory` supplies observed UTC daily USDC rewards per 1,000 staked PAPER with actual interval bounds and partial/missing flags. Earlier daily per-token history is not fabricated from protocol allocations or the lifetime rate. Optional `stakingRewardHistory.days[].participation` gives exact 18-decimal PAPER supply and total-stake endpoints (`supplyFromRaw`, `supplyToRaw`, `stakedFromRaw`, `stakedToRaw`) for the identical reward interval. Use `(to − from) / from × 100` for net growth percentages only when the starting value is positive. Legacy or conflicting observations leave participation unavailable; never substitute hourly bars with different endpoints. Supply growth and USDC rewards are different units and must not be subtracted as net yield.
 
 ### Wallet margin at risk
 

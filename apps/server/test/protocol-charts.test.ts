@@ -9,6 +9,7 @@ import type {
 import { createStore, type Store } from "../src/store.js";
 import {
   annualizedStakingRevenue,
+  retainAllocationCloses,
   retainProtocolChartHistory,
   retainProtocolChartSummary,
   refreshProtocolCharts,
@@ -169,8 +170,29 @@ describe("allocation rates since public trading launch", () => {
   });
 });
 
+describe("daily staking allocations", () => {
+  it("keeps completed closes, explicit gaps and the precise hourly source time", async () => {
+    const startMs = Math.floor(VERIFIED_TRADING_WINDOW.fromMs / DAY) * DAY - DAY;
+    const at = startMs + 4 * DAY + HOUR;
+    const store = await memory(null);
+    await store.put("summary", summary(at), at);
+    const input = { startMs, intervalMs: DAY, source: { asOfMs: at, revision: "2", generation: "a" },
+      columns: { tvl: [1,2,3,4,5], stakingRewards: [0,20,null,45,99] } };
+    await retainAllocationCloses(store, input, at);
+    await expect(retainAllocationCloses(store, { ...input, columns: {
+      ...input.columns, stakingRewards: [0,20,10,45,99],
+    } }, at)).rejects.toThrow("regressed");
+    await refreshProtocolCharts(store, at);
+    const response = await readPaperEconomics(store, at);
+    expect(response.allocationCloses).toEqual([20,null,45].map((value, i) => ({
+      time: startMs + (i + 2) * DAY - 1, value,
+    })));
+    expect(response.series.allocated.points.at(-1)?.observedToMs).toBe(at);
+  });
+});
+
 describe("retained hourly protocol charts", () => {
-  it("publishes every live snapshot from the saved summary before hourly retention catches up, without additional reads", async () => {
+  it("publishes every live snapshot from the saved summary before hourly retention catches up, using bounded saved reads", async () => {
     const store = await memory(null);
     await retainProtocolChartHistory(store, history(), now);
     await retainProtocolChartSummary(
@@ -189,7 +211,7 @@ describe("retained hourly protocol charts", () => {
     const reads = vi.spyOn(store, "get");
     await refreshProtocolCharts(store, now);
     expect(readRows.mock.calls).toEqual([["history"], ["summary"]]);
-    expect(reads.mock.calls).toEqual([["summary"], ["onchain-paper"], ["staking-reward-history"], ["staking-reward-history-days"]]);
+    expect(reads.mock.calls).toEqual([["summary"], ["onchain-paper"], ["paper-allocation-closes"], ["staking-reward-history"], ["staking-reward-history-days"]]);
     const data = await readProtocolCharts(store, now);
     expect(data.sourceAt).toBe(now);
     for (const [metric, value] of Object.entries({

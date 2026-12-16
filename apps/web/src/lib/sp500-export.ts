@@ -1,6 +1,8 @@
 import { canvasPng, imageCanvas } from "./image-export";
 import {
+  formatImpulseSpan,
   formatNyTime,
+  sp500Paths,
   formatSignedPct,
   formatSignedPts,
   formatSp500Price,
@@ -13,8 +15,9 @@ export interface Sp500MoveCardOptions {
   window: Sp500Window;
   windowLabel: string;
   sessionLabel: string;
-  seedRaiseUsd: string | null;
-  contributors: number;
+  openInterest: string | null;
+  longSharePct: number | null;
+  oiTime: number | null;
   now?: number;
 }
 
@@ -108,12 +111,12 @@ export async function renderSp500MoveCardPng(
   // Headline + Price row
   ctx.fillStyle = INK;
   ctx.font = `italic 500 36px ${FONT_SERIF}`;
-  ctx.fillText("S&P 500 Index Tape", pad, 174);
+  ctx.fillText("S&P 500 · Daily Markets", pad, 174);
 
   ctx.fillStyle = MUTED;
   ctx.font = `500 15px ${FONT_SANS}`;
   ctx.fillText(
-    "Live xyz:SP500 index feed powering Papertrade Daily Markets (09:30–16:00 ET)",
+    "Hyperliquid xyz:SP500 reference prices · Papertrade Daily Markets",
     pad,
     202,
   );
@@ -219,31 +222,13 @@ export async function renderSp500MoveCardPng(
   );
   grad.addColorStop(1, "rgba(250, 247, 239, 0.0)");
 
-  ctx.beginPath();
-  pts.forEach((p, idx) => {
-    const x = px(p.time);
-    const y = py(p.price);
-    if (idx === 0) ctx.moveTo(x, y);
-    else ctx.lineTo(x, y);
-  });
-  ctx.lineTo(px(pts[pts.length - 1].time), innerBottom);
-  ctx.lineTo(px(pts[0].time), innerBottom);
-  ctx.closePath();
+  const paths = sp500Paths(pts, px, py, innerBottom);
   ctx.fillStyle = grad;
-  ctx.fill();
-
-  // Main curve
-  ctx.beginPath();
-  pts.forEach((p, idx) => {
-    const x = px(p.time);
-    const y = py(p.price);
-    if (idx === 0) ctx.moveTo(x, y);
-    else ctx.lineTo(x, y);
-  });
+  ctx.fill(new Path2D(paths.area));
   ctx.strokeStyle = accent;
   ctx.lineWidth = 3;
   ctx.lineJoin = "round";
-  ctx.stroke();
+  ctx.stroke(new Path2D(paths.line));
 
   // Highlight biggest impulse segment
   if (analysis.biggestImpulse) {
@@ -264,7 +249,7 @@ export async function renderSp500MoveCardPng(
     if (midPt) {
       const mx = px(midPt.time);
       const my = py(midPt.price);
-      const pillText = `${formatSignedPts(imp.deltaPts)} · ${imp.spanMinutes}m`;
+      const pillText = `${formatSignedPts(imp.deltaPts)} · ${formatImpulseSpan(imp)}`;
       ctx.font = `700 12px ${FONT_MONO}`;
       const pillW = ctx.measureText(pillText).width + 20;
       const pillX = Math.max(innerLeft + 4, Math.min(innerRight - pillW - 4, mx - pillW / 2));
@@ -345,10 +330,10 @@ export async function renderSp500MoveCardPng(
       sub: `${analysis.rangePct.toFixed(2)}%  ·  ${formatSp500Price(analysis.low.price)} – ${formatSp500Price(analysis.high.price)}`,
     },
     {
-      kicker: "BIGGEST IMPULSE",
+      kicker: "LARGEST MOVE",
       value: imp ? formatSignedPts(imp.deltaPts) : "—",
       sub: imp
-        ? `${formatSignedPct(imp.deltaPct)} in ${imp.spanMinutes}m · ${formatNyTime(imp.endTime)}`
+        ? `${formatSignedPct(imp.deltaPct)} in ${formatImpulseSpan(imp)} · ${formatNyTime(imp.endTime)}`
         : "Collecting tape",
     },
     {
@@ -357,12 +342,11 @@ export async function renderSp500MoveCardPng(
       sub: `DD −${analysis.maxDrawdownPct.toFixed(2)}%  ·  Rally +${analysis.maxRallyPct.toFixed(2)}%`,
     },
     {
-      kicker: "PAPERTRADE RWA POOL",
-      value: opts.seedRaiseUsd ?? "Seed Raise Open",
-      sub:
-        opts.contributors > 0
-          ? `${opts.contributors} LPs · Isolated Daily Pool`
-          : "Isolated Daily Market LP",
+      kicker: "PAPERTRADE OPEN INTEREST",
+      value: opts.openInterest ?? "—",
+      sub: !opts.oiTime ? "Exposure unavailable"
+        : opts.longSharePct === null ? formatNyTime(opts.oiTime, true)
+        : `Long ${opts.longSharePct.toFixed(1)}% · Short ${(100 - opts.longSharePct).toFixed(1)}% · ${formatNyTime(opts.oiTime, true)}`,
     },
   ];
 

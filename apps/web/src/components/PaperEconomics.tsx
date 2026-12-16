@@ -8,7 +8,6 @@ import {
   type ChartRange,
 } from "../lib/chart-data";
 import { ChartCard } from "./ChartCard";
-import { StakingRewardHistory } from "./StakingRewardHistory";
 import { StakerRevenue } from "./StakerRevenue";
 import "./paper-economics.css";
 import { hourlyChartRangeLabel } from "../lib/chart-summary";
@@ -30,21 +29,6 @@ export interface PaperEconomicsResource {
   error: string;
   loading: boolean;
   refresh: () => void;
-}
-
-export function PaperRewardHistory({ resource }: { resource: PaperEconomicsResource }) {
-  const { data, error, loading } = resource;
-  const sourceAt = validChartTime(data?.sourceAt) ? data.sourceAt : null;
-  const stale = Boolean(error || data?.error || data?.stale);
-  return (
-    <StakingRewardHistory
-      history={data?.stakingRewardHistory}
-      sourceAt={data?.onchain?.sourceAt ?? sourceAt}
-      stale={data?.onchain ? Boolean(error || stakerYieldDelayed(data)) : stale}
-      maxAgeMs={data?.onchain ? 90000 : 60000}
-      loading={loading}
-    />
-  );
 }
 
 export function PaperEconomics({
@@ -124,22 +108,6 @@ export function PaperEconomics({
             timestampLabel={data?.onchain ? "Protocol history" : undefined}
             coverage="Currently staked · approximate hourly snapshots · available history"
           />
-          <ChartCard
-            {...common}
-            compact
-            id="staking-revenue"
-            title="Rewards allocated"
-            unit="USDC"
-            kind="line"
-            points={data?.series?.allocated?.points ?? []}
-            valueLabel={formatRawUsd(data?.allocatedRewardsRaw, true)}
-            valueTitle={formatRawUsd(data?.allocatedRewardsRaw)}
-            valueCaption="Lifetime"
-            coverage="Lifetime USDC allocated to stakers, including unclaimed rewards · approximate hourly history"
-          />
-          <p className="paper-allocation-note">
-            Allocated to stakers, including unclaimed rewards.
-          </p>
           <dl className="paper-pending">
             <div>
               <dt>

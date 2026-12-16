@@ -1,14 +1,17 @@
 import type {
   AssetMarketResponse,
   RwaSnapshotResponse,
-  Sp500Candle,
 } from "../../../../packages/shared/src/types";
+
+import { nySession } from "../../../../packages/shared/src/ny-session";
 
 export type Sp500Window = "session" | "24h" | "5d" | "live";
 
 export interface Sp500Point {
   time: number;
   price: number;
+  openTime?: number;
+  gapBefore?: boolean;
   open?: number;
   high?: number;
   low?: number;
@@ -25,7 +28,7 @@ export interface Sp500Impulse {
   deltaPts: number;
   deltaPct: number;
   direction: "up" | "down";
-  spanMinutes: number;
+  spanSeconds: number;
 }
 
 export interface Sp500MoveAnalysis {
@@ -52,213 +55,109 @@ export interface Sp500MoveAnalysis {
 }
 
 export interface NyMarketClock {
-  state: "open" | "premarket" | "afterhours" | "weekend";
+  state: "open" | "premarket" | "afterhours" | "weekend" | "holiday";
   label: string;
   detail: string;
   nyTimeLabel: string;
   isOpen: boolean;
-  /** Approximate timestamp (ms) of the most recent NY 09:30 ET open */
+  /** Timestamp (ms) of the most recent NY 09:30 ET open */
   lastSessionOpenMs: number;
 }
 
 const NY_TZ = "America/New_York";
 
-function nyParts(now: number) {
-  const formatter = new Intl.DateTimeFormat("en-US", {
-    timeZone: NY_TZ,
-    weekday: "short",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    hour12: false,
-  });
-  const parts = formatter.formatToParts(new Date(now));
-  const get = (type: string) =>
-    parts.find((p) => p.type === type)?.value ?? "";
-  const weekday = get("weekday");
-  const hour = Number(get("hour")) % 24;
-  const minute = Number(get("minute"));
-  const minutesOfDay = hour * 60 + minute;
-  return {
-    weekday,
-    hour,
-    minute,
-    minutesOfDay,
-    dateStr: `${get("year")}-${get("month")}-${get("day")}`,
-  };
-}
-
-function formatDurationMinutes(totalMinutes: number): string {
-  const m = Math.max(0, Math.round(totalMinutes));
-  const h = Math.floor(m / 60);
-  const rem = m % 60;
-  if (h >= 24) {
-    const days = Math.floor(h / 24);
-    const hours = h % 24;
-    return `${days}d ${hours}h`;
-  }
-  if (h > 0) return `${h}h ${rem}m`;
-  return `${rem}m`;
-}
-
-/** Compute the NY regular cash session status (Mon-Fri 09:30-16:00 ET). */
 export function getNyMarketClock(now = Date.now()): NyMarketClock {
-  const p = nyParts(now);
-  const OPEN_MIN = 9 * 60 + 30;
-  const CLOSE_MIN = 16 * 60;
-  const isSat = p.weekday === "Sat";
-  const isSun = p.weekday === "Sun";
-  const isWeekday = !isSat && !isSun;
-
-  const hh = String(p.hour).padStart(2, "0");
-  const mm = String(p.minute).padStart(2, "0");
-  const nyTimeLabel = `${hh}:${mm} ET`;
-
-  // Compute approximate timestamp of most recent 09:30 ET open.
-  const minutesSinceTodayOpen = p.minutesOfDay - OPEN_MIN;
-  let daysBack = 0;
-  if (isSat) daysBack = 1;
-  else if (isSun) daysBack = 2;
-  else if (minutesSinceTodayOpen < 0) {
-    daysBack = p.weekday === "Mon" ? 3 : 1;
-  }
-  const lastSessionOpenMs =
-    now - (minutesSinceTodayOpen + daysBack * 24 * 60) * 60_000;
-
-  if (isWeekday && p.minutesOfDay >= OPEN_MIN && p.minutesOfDay < CLOSE_MIN) {
-    const remaining = CLOSE_MIN - p.minutesOfDay;
-    return {
-      state: "open",
-      label: "NY Session Open",
-      detail: `${formatDurationMinutes(remaining)} to 16:00 ET close`,
-      nyTimeLabel,
-      isOpen: true,
-      lastSessionOpenMs,
-    };
-  }
-
-  if (isWeekday && p.minutesOfDay < OPEN_MIN) {
-    const until = OPEN_MIN - p.minutesOfDay;
-    return {
-      state: "premarket",
-      label: "Pre-Market Tape",
-      detail: `Opens in ${formatDurationMinutes(until)} (09:30 ET)`,
-      nyTimeLabel,
-      isOpen: false,
-      lastSessionOpenMs,
-    };
-  }
-
-  if (isWeekday && p.minutesOfDay >= CLOSE_MIN) {
-    const nextIsMon = p.weekday === "Fri";
-    const until = nextIsMon
-      ? 24 * 60 - p.minutesOfDay + 2 * 24 * 60 + OPEN_MIN
-      : 24 * 60 - p.minutesOfDay + OPEN_MIN;
-    return {
-      state: nextIsMon ? "weekend" : "afterhours",
-      label: nextIsMon ? "After-Hours · Fri" : "After-Hours Tape",
-      detail: `Next bell in ${formatDurationMinutes(until)}`,
-      nyTimeLabel,
-      isOpen: false,
-      lastSessionOpenMs,
-    };
-  }
-
-  const daysUntilMon = isSat ? 2 : 1;
-  const until = daysUntilMon * 24 * 60 - p.minutesOfDay + OPEN_MIN;
+  const { today, last, next, isOpen, minutes, weekday } = nySession(now);
+  const state = isOpen ? "open" : !today ? (weekday === 0 || weekday === 6 ? "weekend" : "holiday")
+    : now < today.open ? "premarket" : "afterhours";
+  const labels = {
+    open: "NY session open", holiday: "NY holiday", weekend: "Weekend",
+    premarket: "Pre-market", afterhours: "After hours",
+  };
   return {
-    state: "weekend",
-    label: "Weekend Tape",
-    detail: `NY bell in ${formatDurationMinutes(until)}`,
-    nyTimeLabel,
-    isOpen: false,
-    lastSessionOpenMs,
+    state, label: labels[state], isOpen,
+    detail: isOpen ? `NY close ${formatNyTime(last.close)}` : `Next NY open ${formatNyTime(next.open, true)}`,
+    nyTimeLabel: `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")} ET`,
+    lastSessionOpenMs: last.open,
   };
 }
 
-function candlesToPoints(candles: Sp500Candle[]): Sp500Point[] {
-  return candles
-    .filter((c) => Number.isFinite(c.close) && c.close > 0)
-    .map((c) => ({
-      time: c.time,
-      price: c.close,
-      open: c.open,
-      high: c.high,
-      low: c.low,
-      volume: c.volume,
-    }));
-}
+type LivePrices = Pick<AssetMarketResponse, "price" | "points" | "instrument">;
+type PriceHistory = {
+  receivedAt: number;
+  market: Pick<RwaSnapshotResponse["market"], "candles5m" | "candles15m" | "candles1h" | "candlesAt" | "markPx" | "sourceAt">;
+};
 
 export function buildSp500Series(
-  rwa: RwaSnapshotResponse | null,
-  liveMarket: AssetMarketResponse | null,
+  rwa: PriceHistory | null,
+  liveMarket: LivePrices | null,
   window: Sp500Window,
   now = Date.now(),
 ): Sp500Point[] {
-  const livePoints: Sp500Point[] = (liveMarket?.points ?? [])
-    .filter((p) => Number.isFinite(p.priceUsd) && p.priceUsd > 0)
-    .map((p) => ({ time: p.time, price: p.priceUsd }));
-
-  let base: Sp500Point[] = [];
+  const market = rwa?.market;
+  const live = liveMarket?.instrument === 2 ? liveMarket : null;
+  const session = window === "session" ? nySession(now).last : null;
+  const from = session?.open ?? now - (window === "live" ? 900000 : window === "24h" ? 86400000 : 5 * 86400000);
+  const to = Math.min(now, session?.close ?? now);
+  const step = window === "live" ? 30000 : session ? 300000 : window === "24h" ? 900000 : 3600000;
+  const byTime = new Map<number, Sp500Point>();
   if (window === "live") {
-    if (livePoints.length >= 2) {
-      base = livePoints;
-    } else if (rwa?.market.candles5m.length) {
-      base = candlesToPoints(rwa.market.candles5m.slice(-36));
+    for (const p of live?.points ?? []) {
+      if (p.time >= from && p.time <= to && Number.isFinite(p.priceUsd) && p.priceUsd > 0)
+        byTime.set(p.time, { time: p.time, price: p.priceUsd, gapBefore: p.gapBefore });
     }
-  } else if (window === "session") {
-    const c5 = rwa?.market.candles5m ?? [];
-    const c15 = rwa?.market.candles15m ?? [];
-    if (c5.length >= 2) {
-      const clock = getNyMarketClock(now);
-      const fromSession = c5.filter(
-        (c) => c.time >= clock.lastSessionOpenMs - 30 * 60_000,
-      );
-      base = candlesToPoints(
-        fromSession.length >= 8 ? fromSession : c5.slice(-84),
-      );
-    } else if (c15.length >= 2) {
-      base = candlesToPoints(c15.slice(-36));
+  } else if (market && rwa) {
+    const candles = session ? market.candles5m : window === "24h" ? market.candles15m : market.candles1h;
+    for (const c of candles) {
+      if (c.time < from || c.time >= to || c.closeTime <= c.time ||
+          ![c.open, c.low, c.high, c.close].every(n => Number.isFinite(n) && n > 0) ||
+          c.low > Math.min(c.open, c.close) || c.high < Math.max(c.open, c.close)) continue;
+      // Hyperliquid ends a complete candle 1 ms before the next boundary.
+      const close = c.closeTime - c.time === step - 1 ? c.closeTime + 1 : c.closeTime;
+      const time = Math.min(close, c.observedAt ?? market.candlesAt ?? rwa.receivedAt, to);
+      if (time <= c.time) continue;
+      byTime.set(time, {
+        time, price: c.close, openTime: c.time, open: c.open,
+        high: c.high, low: c.low, volume: c.volume,
+      });
     }
-  } else if (window === "24h") {
-    const c15 = rwa?.market.candles15m ?? [];
-    const cutoff = now - 24 * 3600 * 1000;
-    const recent = c15.filter((c) => c.time >= cutoff);
-    base = candlesToPoints(recent.length >= 4 ? recent : c15);
-  } else if (window === "5d") {
-    const c1h = rwa?.market.candles1h ?? [];
-    base = candlesToPoints(c1h);
   }
-
-  // Append freshest live mark price if it is newer than the final candle.
-  const latestMark = liveMarket?.price?.priceUsd ?? rwa?.market.markPx ?? null;
-  const latestTime =
-    liveMarket?.price?.sourceAt ?? rwa?.market.sourceAt ?? now;
-  if (
-    latestMark !== null &&
-    Number.isFinite(latestMark) &&
-    latestMark > 0 &&
-    base.length > 0 &&
-    latestTime > base[base.length - 1].time + 15_000
-  ) {
-    base = [
-      ...base,
-      {
-        time: latestTime,
-        price: latestMark,
-        open: base[base.length - 1].price,
-        high: Math.max(base[base.length - 1].price, latestMark),
-        low: Math.min(base[base.length - 1].price, latestMark),
-        volume: 0,
-      },
-    ];
-  } else if (base.length === 0 && livePoints.length > 0) {
-    base = livePoints;
+  const base = [...byTime.values()].sort((a, b) => a.time - b.time);
+  const quotes = [live?.price];
+  if (window !== "live" && market?.markPx != null && market.sourceAt != null)
+    quotes.push({ priceUsd: market.markPx, sourceAt: market.sourceAt, receivedAt: rwa!.receivedAt });
+  const quote = quotes.filter(q => q && q.sourceAt >= from && q.sourceAt <= to &&
+    Number.isFinite(q.priceUsd) && q.priceUsd > 0).sort((a, b) => b!.sourceAt - a!.sourceAt)[0];
+  const last = base.at(-1);
+  if (quote && last && quote.sourceAt === last.time) {
+    last.price = quote.priceUsd;
+    if (last.high != null) last.high = Math.max(last.high, last.price);
+    if (last.low != null) last.low = Math.min(last.low, last.price);
+  } else if (quote && (last ? quote.sourceAt > last.time : window === "live")) {
+    base.push({ time: quote.sourceAt, price: quote.priceUsd });
   }
-
+  if (session && base[0]?.openTime === session.open)
+    base.unshift({ time: session.open, price: base[0].open! });
+  for (let i = 1; i < base.length; i++) {
+    if (base[i].time - base[i - 1].time > step * 1.5 ||
+        (base[i].openTime ?? 0) > base[i - 1].time + step * 0.5) base[i].gapBefore = true;
+  }
   return base;
+}
+
+/** Separate SVG and PNG subpaths across missing observations. */
+export function sp500Paths(points: Sp500Point[], x: (time: number) => number, y: (price: number) => number, bottom: number) {
+  let line = "", area = "", start = 0;
+  points.forEach((point, i) => {
+    const left = i === 0 || point.gapBefore;
+    if (left) start = x(point.time);
+    const vertex = `${left ? "M" : "L"}${x(point.time).toFixed(2)},${y(point.price).toFixed(2)} `;
+    line += vertex;
+    area += vertex;
+    if (!points[i + 1] || points[i + 1].gapBefore)
+      area += `L${x(point.time)},${bottom} L${start},${bottom} Z `;
+  });
+  return { line, area };
 }
 
 export function analyzeSp500Moves(
@@ -309,9 +208,11 @@ export function analyzeSp500Moves(
     for (let step = 1; step <= maxStep && i + step < points.length; step++) {
       const a = points[i];
       const b = points[i + step];
+      if (b.gapBefore) break;
       const deltaPts = b.price - a.price;
+      if (!deltaPts) continue;
       const deltaPct = a.price > 0 ? (deltaPts / a.price) * 100 : 0;
-      const spanMinutes = Math.max(1, Math.round((b.time - a.time) / 60_000));
+      const spanSeconds = Math.max(1, Math.round((b.time - a.time) / 1000));
       if (
         !biggestImpulse ||
         Math.abs(deltaPts) > Math.abs(biggestImpulse.deltaPts)
@@ -326,17 +227,17 @@ export function analyzeSp500Moves(
           deltaPts,
           deltaPct,
           direction: deltaPts >= 0 ? "up" : "down",
-          spanMinutes,
+          spanSeconds,
         };
       }
     }
   }
 
   // Max peak-to-trough drawdown & trough-to-peak rally across the window.
-  let runningPeak = points[0].price;
+  let runningPeak = openPrice;
   let maxDrawdownPts = 0;
   let maxDrawdownPct = 0;
-  let runningTrough = points[0].price;
+  let runningTrough = openPrice;
   let maxRallyPts = 0;
   let maxRallyPct = 0;
 
@@ -357,25 +258,9 @@ export function analyzeSp500Moves(
 
   // Locate NY 09:30 ET open inside the window if present.
   const clock = getNyMarketClock(now);
-  const firstT = points[0].time;
-  const lastT = points[points.length - 1].time;
-  let sessionOpenTime: number | null = null;
-  let sessionOpenPrice: number | null = null;
-  if (clock.lastSessionOpenMs >= firstT && clock.lastSessionOpenMs <= lastT) {
-    let closest = points[0];
-    let bestDiff = Math.abs(points[0].time - clock.lastSessionOpenMs);
-    for (const p of points) {
-      const diff = Math.abs(p.time - clock.lastSessionOpenMs);
-      if (diff < bestDiff) {
-        bestDiff = diff;
-        closest = p;
-      }
-    }
-    if (bestDiff <= 90 * 60_000) {
-      sessionOpenTime = closest.time;
-      sessionOpenPrice = closest.open ?? closest.price;
-    }
-  }
+  const opening = points.find(p => p.openTime === clock.lastSessionOpenMs || (p.openTime === undefined && p.time === clock.lastSessionOpenMs));
+  const sessionOpenTime = opening ? clock.lastSessionOpenMs : null;
+  const sessionOpenPrice = opening ? opening.open ?? opening.price : null;
 
   return {
     points,
@@ -399,6 +284,11 @@ export function analyzeSp500Moves(
     sessionOpenPrice,
     totalVolume,
   };
+}
+
+export function formatImpulseSpan(impulse: Sp500Impulse): string {
+  const seconds = impulse.spanSeconds;
+  return seconds < 60 ? `${seconds}s` : `${Math.round(seconds / 60)}m`;
 }
 
 export function formatSp500Price(value: number | null | undefined): string {
@@ -427,7 +317,9 @@ export function formatSignedPct(value: number | null | undefined): string {
   return `${sign}${Math.abs(value).toFixed(2)}%`;
 }
 
+const timeLabels = new Map<boolean, Intl.DateTimeFormat>();
 export function formatNyTime(ms: number, includeDate = false): string {
+  let format = timeLabels.get(includeDate);
   const opts: Intl.DateTimeFormatOptions = includeDate
     ? {
         timeZone: NY_TZ,
@@ -443,5 +335,6 @@ export function formatNyTime(ms: number, includeDate = false): string {
         minute: "2-digit",
         hour12: false,
       };
-  return `${new Intl.DateTimeFormat("en-US", opts).format(new Date(ms))} ET`;
+  if (!format) { format = new Intl.DateTimeFormat("en-US", opts); timeLabels.set(includeDate, format); }
+  return `${format.format(ms)} ET`;
 }

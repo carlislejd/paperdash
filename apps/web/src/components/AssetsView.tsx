@@ -244,7 +244,7 @@ function AssetDetail({
     <section aria-label={`${asset.symbol} analytics`}>
       <div className="asset-detail-heading">
         <h3>{asset.symbol} open interest</h3>
-        <span>Entry notional · USD</span>
+        <span>Entry notional · USD{asset.oiSourceAt ? ` · ${relativeTime(asset.oiSourceAt)}` : ""}</span>
       </div>
       <dl className="asset-metrics">
         <div className="asset-metric">

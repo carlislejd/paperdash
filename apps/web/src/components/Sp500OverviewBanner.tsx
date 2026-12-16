@@ -3,6 +3,7 @@ import type { RwaSnapshotResponse } from "../../../../packages/shared/src/types"
 import { formatRawUsd } from "../lib/format";
 import {
   analyzeSp500Moves,
+  sp500Paths,
   buildSp500Series,
   formatSignedPct,
   formatSignedPts,
@@ -44,10 +45,7 @@ export function Sp500OverviewBanner({ onOpenShowcase }: Props) {
     const yOf = (p: number) =>
       h - padY - ((p - minP) / spanP) * (h - padY * 2);
 
-    const line = pts
-      .map((pt, i) => `${i === 0 ? "M" : "L"}${xOf(pt.time).toFixed(1)},${yOf(pt.price).toFixed(1)}`)
-      .join(" ");
-    const area = `${line} L${xOf(pts[pts.length - 1].time).toFixed(1)},${h} L${xOf(pts[0].time).toFixed(1)},${h} Z`;
+    const { line, area } = sp500Paths(pts, xOf, yOf, h);
 
     const impulseLine = analysis.biggestImpulse
       ? pts
@@ -90,12 +88,6 @@ export function Sp500OverviewBanner({ onOpenShowcase }: Props) {
     };
   }, [analysis]);
 
-  const raisedDisplay =
-    rwa && rwa.seedRaise.publicRaisedRaw !== "0"
-      ? formatRawUsd(rwa.seedRaise.publicRaisedRaw, true)
-      : "Seed Raise Open";
-  const contributors = rwa?.seedRaise.contributors ?? 0;
-
   return (
     <section
       className="sp500-banner"
@@ -108,7 +100,7 @@ export function Sp500OverviewBanner({ onOpenShowcase }: Props) {
               className={`sp500-pulse-dot${clock.isOpen ? " sp500-pulse-dot--open" : ""}`}
               aria-hidden="true"
             />
-            Daily Markets · SP500
+            Papertrade · Daily Markets
           </span>
           <span
             className={`sp500-session-pill${clock.isOpen ? " sp500-session-pill--open" : ""}`}
@@ -118,7 +110,7 @@ export function Sp500OverviewBanner({ onOpenShowcase }: Props) {
         </div>
 
         <div className="sp500-banner-headline">
-          <h2 className="sp500-banner-title">S&amp;P 500 Tape</h2>
+          <h2 className="sp500-banner-title">S&amp;P 500</h2>
           <div className="sp500-banner-price-group">
             <span className="sp500-price-mono sp500-banner-price">
               {formatSp500Price(mark)}
@@ -141,7 +133,7 @@ export function Sp500OverviewBanner({ onOpenShowcase }: Props) {
             </strong>
           </div>
           <div className="sp500-mini-stat">
-            <span>Biggest Burst</span>
+            <span>Largest move</span>
             <strong>
               {analysis?.biggestImpulse
                 ? formatSignedPts(analysis.biggestImpulse.deltaPts)
@@ -149,11 +141,8 @@ export function Sp500OverviewBanner({ onOpenShowcase }: Props) {
             </strong>
           </div>
           <div className="sp500-mini-stat">
-            <span>RWA Seed Raise</span>
-            <strong>
-              {raisedDisplay}
-              {contributors > 0 ? ` · ${contributors} LPs` : ""}
-            </strong>
+            <span>Papertrade OI</span>
+            <strong>{formatRawUsd(rwa?.pool.totalOiRaw, true)}{rwa?.pool.oiSourceAt && Date.now() - rwa.pool.oiSourceAt > 120000 ? " · delayed" : ""}</strong>
           </div>
         </div>
       </div>
@@ -240,21 +229,21 @@ export function Sp500OverviewBanner({ onOpenShowcase }: Props) {
             </svg>
           ) : (
             <div className="sp500-chart-empty" style={{ height: 92 }}>
-              Streaming xyz:SP500 tape…
+              {rwaQuery.loading ? "Loading prices…" : "Price history unavailable"}
             </div>
           )}
         </div>
 
         <div className="sp500-banner-footer">
           <span className="sp500-banner-caption">
-            {clock.detail} · Isolated RWA Pool
+            {rwaQuery.error || rwa?.stale ? "Last available · " : ""}Hyperliquid xyz:SP500 · 24h
           </span>
           <button
             type="button"
             className="sp500-cta"
             onClick={onOpenShowcase}
           >
-            Showcase SP500 Moves →
+            View market →
           </button>
         </div>
       </div>

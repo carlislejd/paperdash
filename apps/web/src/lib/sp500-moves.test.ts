@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   analyzeSp500Moves,
   buildSp500Series,
+  formatImpulseSpan,
   formatSignedPct,
   formatSignedPts,
   formatSp500Price,
@@ -46,7 +47,7 @@ describe("sp500-moves analytics engine", () => {
     expect(analysis!.biggestImpulse).not.toBeNull();
     expect(analysis!.biggestImpulse!.direction).toBe("up");
     expect(analysis!.biggestImpulse!.deltaPts).toBeCloseTo(80, 6);
-    expect(analysis!.biggestImpulse!.spanMinutes).toBe(45);
+    expect(formatImpulseSpan(analysis!.biggestImpulse!)).toBe("45m");
   });
 
   it("overlays fresher live BBO mark onto candle series in buildSp500Series", () => {
@@ -120,10 +121,16 @@ describe("sp500-moves analytics engine", () => {
       stale: false,
     } as unknown as AssetMarketResponse;
 
-    const series = buildSp500Series(rwa, mockLive, "24h");
+    const series = buildSp500Series(rwa, mockLive, "24h", base + 60_000);
 
     expect(series).toHaveLength(2);
     expect(series[1].price).toBe(7031.5);
+
+    rwa.market.candles15m[0].closeTime = base - 1;
+    const sameTime = { ...mockLive, price: { ...mockLive.price!, sourceAt: base } };
+    const aligned = buildSp500Series(rwa, sameTime, "24h", base);
+    expect(aligned).toHaveLength(1);
+    expect(aligned[0]).toMatchObject({ time: base, price: 7031.5, high: 7031.5, low: 6998 });
   });
 
   it("identifies NY regular trading hours vs pre-market/after-hours/weekend", () => {
@@ -150,5 +157,46 @@ describe("sp500-moves analytics engine", () => {
     expect(formatSignedPts(-15.8)).toBe("−15.80 pts");
     expect(formatSignedPct(1.234)).toBe("+1.23%");
     expect(formatSignedPct(-0.456)).toBe("−0.46%");
+  });
+});
+
+describe("NYSE reference windows", () => {
+  it("aligns the opening bell across DST, holidays and early closes", () => {
+    const clock = (date: string) => getNyMarketClock(Date.parse(date));
+    expect(clock("2026-03-09T12:30:42Z").lastSessionOpenMs).toBe(Date.parse("2026-03-06T14:30:00Z"));
+    expect(clock("2026-03-09T13:30:42Z").lastSessionOpenMs).toBe(Date.parse("2026-03-09T13:30:00Z"));
+    expect(clock("2026-12-24T18:00:00Z").isOpen).toBe(false);
+    expect(clock("2026-12-25T15:30:00Z").state).toBe("holiday");
+    expect(clock("2026-12-28T12:00:00Z").lastSessionOpenMs).toBe(Date.parse("2026-12-24T14:30:00Z"));
+  });
+
+  it("does not substitute old candles for live quotes or a new session", () => {
+    const now = Date.parse("2026-12-16T14:42:00Z");
+    const open = Date.parse("2026-12-16T14:30:00Z");
+    const candles5m = [-1,0,1].map(i => ({
+      time: open + i*300000, closeTime: open + (i+1)*300000 - 1,
+      open: 7000+i, high: 7010, low: 6900, close: 7001+i, volume: 1, trades: 1,
+    }));
+    const rwa = {
+      receivedAt: now,
+      market: { candles5m, candles15m: [], candles1h: [], markPx: 7003, sourceAt: now },
+    };
+    const session = buildSp500Series(rwa, null, "session", now);
+    expect(session.map(p => p.price)).toEqual([7000,7001,7002,7003]);
+    expect(analyzeSp500Moves(session, now)?.sessionOpenPrice).toBe(7000);
+    expect(buildSp500Series(rwa,null,"live",now)).toEqual([]);
+    expect(buildSp500Series(rwa,null,"session",now+86400000)).toEqual([]);
+    expect(buildSp500Series(rwa,null,"24h",now)).toEqual([]);
+  });
+
+  it("does not report an impulse across a disconnected stream", () => {
+    const now = Date.parse("2026-12-16T16:00:00Z");
+    const points = [6900,6902,6950,6951].map((priceUsd, i) => ({
+      time: now - (3-i)*5000, priceUsd, gapBefore: i === 2,
+    }));
+    const series = buildSp500Series(null,{instrument:2, price:null,points},"live",now);
+    const impulse = analyzeSp500Moves(series, now)!.biggestImpulse!;
+    expect(impulse.deltaPts).toBe(2);
+    expect(formatImpulseSpan(impulse)).toBe("5s");
   });
 });

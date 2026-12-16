@@ -167,7 +167,7 @@ describe("retained staking yield", () => {
     const reads = vi.spyOn(reopened, "get");
     const chartReads = vi.spyOn(reopened.history, "protocolChartRows");
     await refreshProtocolCharts(reopened, finish);
-    expect(reads.mock.calls).toEqual([["summary"], ["onchain-paper"], ["staking-yield-window"], ["staking-reward-history"], ["staking-reward-history-days"]]);
+    expect(reads.mock.calls).toEqual([["summary"], ["onchain-paper"], ["paper-allocation-closes"], ["staking-yield-window"], ["staking-reward-history"], ["staking-reward-history-days"]]);
     expect(chartReads.mock.calls).toEqual([["history"], ["summary"]]);
     expect((await readPaperEconomics(reopened, finish)).stakingYield).toMatchObject({
       fromMs: start,

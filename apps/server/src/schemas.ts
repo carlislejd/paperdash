@@ -53,7 +53,8 @@ export const summarySchema = z.object({
       openedAt: time.nullable().optional().transform((v) => v ?? null),
       closesAt: time.nullable().optional().transform((v) => v ?? null),
       launchedAt: time.nullable().optional().transform((v) => v ?? null),
-      publicRaisedRaw: rawSchema.default("0"),
+      publicRaisedRaw: uint.optional().catch(undefined),
+      publicAcceptedRaw: uint.optional().catch(undefined),
     })
     .passthrough()
     .optional(),

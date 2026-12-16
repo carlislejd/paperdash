@@ -34,17 +34,12 @@ test("PAPER uses its own coherent totals and clock, shares daily changes and pre
   });
   await expect(paper).toContainText("125.57M");
   await expect(paper).toContainText("50.00% of supply");
-  await expect(paper).toContainText("Rewards allocated");
+  await expect(paper.getByRole("button", { name: "Expand Rewards allocated chart" })).toBeVisible();
   await expect(paper).toContainText("$16.27K");
   await expect(paper).toContainText("Pending rewards source-reported");
   await expect(paper.locator(".paper-pending")).toContainText("$324");
   await expect(paper).not.toContainText("LAST AVAILABLE");
-  const stakingHistory = page.getByRole("region", {
-    name: "Daily staking rewards",
-    exact: true,
-  });
-  await expect(stakingHistory).toContainText("Rewards & dilution");
-  await expect(stakingHistory).toContainText("Earlier daily history is unavailable");
+  await expect(page.getByText("Rewards & dilution")).toHaveCount(0);
   await expect(paper).not.toContainText("Annualized reward allocations");
   await expect(paper).not.toContainText("Average daily reward allocations");
   await expect(paper).not.toContainText("protocol age");
@@ -155,7 +150,7 @@ test("zero, unavailable and failed refresh stay distinct while PAPER keeps the l
   });
   await expect(
     paper.locator(".paper-details .pc-chart-headline > strong"),
-  ).toHaveText(["0", "0", "$0"]);
+  ).toHaveText(["0", "0"]);
   await expect(paper).toContainText("Share unavailable");
   await expect(paper.locator(".paper-pending dd")).toHaveText("$0 USDC");
   failure = true;
@@ -164,13 +159,13 @@ test("zero, unavailable and failed refresh stay distinct while PAPER keeps the l
   await expect(paper).toContainText("LAST AVAILABLE");
   await expect(
     paper.locator(".paper-details .pc-chart-headline > strong"),
-  ).toHaveText(["0", "0", "$0"]);
+  ).toHaveText(["0", "0"]);
   failure = false;
   missing = true;
   await page.clock.fastForward(30_000);
   await expect(
     paper.locator(".paper-details .pc-chart-headline > strong"),
-  ).toHaveText(["—", "—", "—"]);
+  ).toHaveText(["—", "—"]);
   await expect(paper.locator(".paper-pending dd")).toHaveText("— USDC");
 });
 
@@ -195,10 +190,10 @@ test("an older API rollout leaves PAPER unavailable rather than borrowing House 
   );
   await expect(
     paper.locator(".paper-details .pc-chart-headline > strong"),
-  ).toHaveText(["—", "—", "—"]);
+  ).toHaveText(["—", "—"]);
 });
 
-test("legacy allocation rates cannot substitute for missing actual staking reward history", async ({ page }) => {
+test("legacy allocation rates cannot populate the annualized chart", async ({ page }) => {
   const at = Date.UTC(2026, 9, 13, 12, 25);
   await page.clock.install({ time: at });
   await mockSources(page);
@@ -219,17 +214,14 @@ test("legacy allocation rates cannot substitute for missing actual staking rewar
   });
   await page.goto("/");
   const paper = page.getByRole("region", { name: "PAPER economics", exact: true });
-  const history = page.getByRole("region", { name: "Daily staking rewards", exact: true });
+  const history = paper.getByRole("region", { name: "Annualized staking rewards chart card" });
   for (const next of ["legacy", "missing-baseline", "corrected"] as const) {
     if (mode !== next) {
       mode = next;
       await page.reload();
     }
-    await expect(history.getByRole("table")).toHaveCount(0);
-    await expect(history).toContainText("Earlier daily history is unavailable");
-    await expect(paper).not.toContainText("Since trading launch");
-    await expect(paper).not.toContainText("Annualized reward allocations");
-    await expect(paper.locator(".paper-details")).toContainText("$16.27K");
+    await expect(history.locator("svg[aria-hidden=true] path[fill=none]")).toHaveCount(mode === "corrected" ? 2 : 0);
+    await expect(paper.locator(".staker-revenue")).toContainText("$16.27K");
   }
 });
 
@@ -245,7 +237,7 @@ test("the trading launch allocation window preserves October 8 deposit volume an
   );
   await page.goto("/");
   const paper = page.getByRole("region", { name: "PAPER economics", exact: true });
-  await expect(page.getByRole("region", { name: "Daily staking rewards", exact: true })).toContainText("Rewards & dilution");
+  await expect(paper.getByRole("region", { name: "Staker revenue" })).toBeVisible();
   for (const [name, amount] of [
     ["Deposit volume / day chart card", "2,000 USDC"],
     ["First-time depositors chart card", "2 wallets"],
