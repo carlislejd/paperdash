@@ -2,6 +2,9 @@
 
 > Public, read-only Papertrade analytics for agents: TVL, PAPER, wallets, PnL, positions and observed trading activity.
 
+- [Protocol state](https://paperdash-api.onrender.com/api/agent/regime): Main LP and limits, queue, issuance, staking yield, open interest and reference prices. Check stale flags. Null means unavailable.
+- [Asset discovery](https://paperdash-api.onrender.com/api/assets): Resolve symbols to local instrument IDs. BTC, ETH, SP500 and ANT are examples, not an exhaustive list.
+- [OpenAPI](https://papertrade.club/openapi.json): Public GET operations and response schemas.
 - [Agent guide](https://papertrade.club/agents.md): API paths, CLI quick start, field meanings, supported time windows, freshness and coverage rules.
 - [Standalone CLI](https://papertrade.club/paperclub.mjs): Dependency-free Node.js 24 client; JSON output and bounded retries.
 - [PAPER economics](https://paperdash-api.onrender.com/api/paper/economics): Supply, staking participation, allocated rewards, hourly changes and seven UTC calendar-day changes; today is partial, and allocations are not claimed payouts.

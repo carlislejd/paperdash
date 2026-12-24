@@ -165,6 +165,9 @@ export async function readOverviewSnapshot(
   const age = Date.now() - (value.status.receivedAt ?? 0);
   const sourceAge = Date.now() - (value.status.sourceAt ?? 0);
   const stale = age > 15000 || sourceAge > 30000 || value.status.stale;
+  // A fresh collector publication proves transport state independently of
+  // the last financial observation. Never advance the financial clocks.
+  const streamFresh = Math.abs(Date.now() - saved.receivedAt) <= 15000;
   return {
     cursor: eventCursor ?? "0",
     overview: {
@@ -174,7 +177,7 @@ export async function readOverviewSnapshot(
         stale,
         ...(age > 15000
           ? {
-              stream: "disconnected" as const,
+              stream: streamFresh ? value.status.stream : "disconnected" as const,
               message:
                 value.status.message ??
                 "Collector has not published a fresh observation.",
@@ -350,7 +353,7 @@ export class Collector {
     });
     this.loop("asset-market", 5000, async () => {
       const source = await this.upstream.request(
-        "/state/house/current",
+        "/state/house/current?pool=main",
         houseSchema,
       );
       await retainAssetSource(this.store, source);
@@ -888,7 +891,7 @@ export class Collector {
     const signature = digest(overview);
     if (
       signature !== this.overviewSignature ||
-      (snapshot.cursor !== this.overviewSnapshot?.cursor &&
+      ((overview.status.stale || snapshot.cursor !== this.overviewSnapshot?.cursor) &&
         Date.now() - this.overviewSavedAt >= 10000)
     ) {
       try {

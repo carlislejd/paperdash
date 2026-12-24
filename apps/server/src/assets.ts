@@ -1,3 +1,4 @@
+import { markets, RWA_HEADS, type NamedOi } from "./instruments.js";
 import { z } from "zod";
 import type {
   AssetActivity,
@@ -25,7 +26,7 @@ export const houseSchema = z
       usd,
       usd,
       usd,
-    ]),
+    ]).rest(usd.nullable()).refine(head => head.length % 2 === 0, "Incomplete asset pair"),
   })
   .refine(
     (value) => value.head[0] === value.sourceAsOfMs,
@@ -70,16 +71,6 @@ function openInterest(longRaw: string, shortRaw: string) {
     longRaw, shortRaw, totalRaw: total.toString(), longSharePct,
     shortSharePct: longSharePct === null ? null : 100 - longSharePct,
   };
-}
-
-// The RWA house publishes on its own clock. Keep its head separate from crypto.
-export async function retainSp500Oi(store: Store, longRaw: string, shortRaw: string, sourceAt: number, receivedAt: number) {
-  const sample: AssetOiSample = {
-    instrument: 2, time: Math.floor(sourceAt / 60000) * 60000, longRaw, shortRaw,
-    sourceBlock: null, sourceAt, receivedAt,
-  };
-  await store.analytics.sample(sample);
-  await store.put("sp500-oi", sample, receivedAt);
 }
 
 export async function retainAssetSource(
@@ -181,7 +172,7 @@ export async function refreshAssetAnalytics(
   store: Store,
   now = Date.now(),
 ): Promise<void> {
-  const ids = [...instruments.map((asset) => asset.instrument), 2];
+  const ids = (await markets(store)).map(m => m.instrument);
   const activity = await store.analytics.activity(ids, now);
   const history: RetainedAnalytics["history"] = {};
   for (const id of ids)
@@ -198,10 +189,11 @@ export async function readAssets(
   store: Store,
   now = Date.now(),
 ): Promise<AssetsResponse> {
-  const [savedSource, analytics, collectionHealth, sp500] = await Promise.all([
+  const [savedSource, analytics, collectionHealth, rwa, legacy] = await Promise.all([
     store.get<HouseSnapshot>("asset-source"),
     store.get<RetainedAnalytics>("asset-analytics"),
     activityHealth(store, now),
+    store.get<NamedOi[]>(RWA_HEADS),
     store.get<AssetOiSample>("sp500-oi"),
   ]);
   const parsed = houseSchema.safeParse(savedSource?.value);
@@ -235,14 +227,15 @@ export async function readAssets(
         };
       })
     : [];
-  const oi = sp500?.value;
-  if (oi && validClock(oi.sourceAt) && oi.sourceAt <= now + 30000 && now - oi.sourceAt <= 120000 &&
-      /^\d+$/.test(oi.longRaw) && /^\d+$/.test(oi.shortRaw)) {
-    const asset = { instrument: 2, symbol: "SP500", openInterest: openInterest(oi.longRaw, oi.shortRaw) };
-    const aligned = alignAssetHistory(analytics?.value.history[2] ?? [], asset, oi.sourceAt, oi.receivedAt, now);
+  for (const oi of rwa?.value ?? (legacy ? [{ ...legacy.value, symbol: "SP500" }] : [])) {
+    if (!validClock(oi.sourceAt) || oi.sourceAt > now + 30000 || now - oi.sourceAt > 120000 ||
+        !/^\d+$/.test(oi.longRaw) || !/^\d+$/.test(oi.shortRaw)) continue;
+    const { instrument, symbol } = oi;
+    const asset = { instrument, symbol, openInterest: openInterest(oi.longRaw, oi.shortRaw) };
+    const aligned = alignAssetHistory(analytics?.value.history[instrument] ?? [], asset, oi.sourceAt, oi.receivedAt, now);
     assets.push({
       ...asset, history: aligned.history, oiSourceAt: oi.sourceAt,
-      activity: analytics?.value.activity.find(row => row.instrument === 2) ?? null,
+      activity: analytics?.value.activity.find(row => row.instrument === instrument) ?? null,
     });
   }
   const marketStale =

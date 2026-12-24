@@ -1,3 +1,4 @@
+import { marketLabel, referenceMarkets } from "../../../packages/shared/src/markets";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type {
   Account,
@@ -140,7 +141,7 @@ function TradeFeed({
     .filter(
       (t) =>
         market === "All" ||
-        t.instrument === (market === "BTC" ? 0 : market === "ETH" ? 1 : 2),
+        marketLabel(t.instrument, t.symbol) === market,
     )
     .slice(0, 10);
   return (
@@ -161,7 +162,7 @@ function TradeFeed({
         </button>
       </div>
       <div className="feed-filters">
-        {["All", "BTC", "ETH", "SP500"].map((m) => (
+        {[...new Set(["All", ...referenceMarkets.map(m => m.symbol), ...trades.map(t => marketLabel(t.instrument, t.symbol)), market])].map((m) => (
           <button
             key={m}
             onClick={() => setMarket(m)}
@@ -216,13 +217,7 @@ function TradeFeed({
                       : trade.kind === "close"
                         ? "Closed"
                         : "Opened"}{" "}
-                    {trade.instrument === 0
-                      ? "BTC"
-                      : trade.instrument === 1
-                        ? "ETH"
-                        : trade.instrument === 2
-                          ? "SP500"
-                          : `Asset ${trade.instrument}`}{" "}
+                    {marketLabel(trade.instrument, trade.symbol)}{" "}
                     <span
                       className={
                         trade.side === "long" ? "positive" : "negative"
@@ -582,7 +577,7 @@ function App() {
                 <strong>
                   {summary?.activity.open.toLocaleString("en-US") ?? "—"}
                 </strong>
-                <span className="metric-note">Across BTC, ETH &amp; SP500</span>
+                <span className="metric-note">Across all markets</span>
               </div>
               <div className="metric">
                 <span className="metric-label">PAPER supply</span>

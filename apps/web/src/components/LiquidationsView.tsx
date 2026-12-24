@@ -1,3 +1,4 @@
+import { marketLabel, marketParam, referenceMarkets } from "../../../../packages/shared/src/markets";
 import { useEffect, useState } from "react";
 import type { LiquidationsResponse } from "../../../../packages/shared/src/types";
 import { useAnalytics } from "../lib/use-analytics";
@@ -42,7 +43,7 @@ export function LiquidationsView({
     const requested = new URLSearchParams(window.location.search).get(
       "instrument",
     );
-    return requested === "0" || requested === "1" ? requested : "all";
+    return marketParam(requested) ? requested! : "all";
   });
   const [cursors, setCursors] = useState<(string | null)[]>([null]);
   const [page, setPage] = useState(0);
@@ -141,8 +142,7 @@ export function LiquidationsView({
         <div className="feed-filters">
           {[
             ["all", "All markets"],
-            ["0", "BTC"],
-            ["1", "ETH"],
+            ...(data?.markets ?? referenceMarkets).map(m => [String(m.instrument), m.symbol]),
           ].map(([value, label]) => (
             <button
               key={value}
@@ -200,13 +200,7 @@ export function LiquidationsView({
                   </button>
                 </td>
                 <td>
-                  {trade.instrument === 0
-                    ? "BTC"
-                    : trade.instrument === 1
-                      ? "ETH"
-                      : trade.instrument === 2
-                        ? "SP500"
-                        : `Asset ${trade.instrument}`}{" "}
+                  {marketLabel(trade.instrument, trade.symbol)}{" "}
                   <span
                     className={trade.side === "long" ? "positive" : "negative"}
                   >

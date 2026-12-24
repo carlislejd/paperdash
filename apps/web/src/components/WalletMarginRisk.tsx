@@ -1,3 +1,5 @@
+import { marketLabel, referenceMarkets } from "../../../../packages/shared/src/markets";
+import { verifiedPositionInstrument } from "../../../../packages/shared/src/position-details";
 import { useEffect, useId, useMemo, useState } from "react";
 import type { WalletResponse } from "../../../../packages/shared/src/types";
 import type { MarginRiskTotals } from "../../../../packages/shared/src/margin-risk";
@@ -162,7 +164,7 @@ export function WalletMarginRisk({
       <div className="wmr-heading">
         <h3>Margin at risk</h3>
         <div className="wmr-tabs" aria-label="Margin asset">
-          {["BTC", "ETH"].map((symbol, id) => (
+          {referenceMarkets.filter(m => verifiedPositionInstrument(m.instrument)).map(({ symbol, instrument: id }) => (
             <button
               key={symbol}
               type="button"
@@ -191,8 +193,8 @@ export function WalletMarginRisk({
           {!asset ? (
             <p className="wmr-empty">
               {risk.coverage.excludedCount > 0
-                ? `No usable ${instrument === 0 ? "BTC" : instrument === 1 ? "ETH" : instrument === 2 ? "SP500" : `Asset ${instrument}`} positions in this snapshot.`
-                : `No ${instrument === 0 ? "BTC" : instrument === 1 ? "ETH" : instrument === 2 ? "SP500" : `Asset ${instrument}`} open positions in this snapshot. Initial margin $0.`}
+                ? `No usable ${marketLabel(instrument)} positions in this snapshot.`
+                : `No ${marketLabel(instrument)} open positions in this snapshot. Initial margin $0.`}
             </p>
           ) : (
             <>

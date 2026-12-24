@@ -636,6 +636,7 @@ button svg {
 }
 .feed-filters {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 7px;
 }

@@ -58,7 +58,7 @@ describe("public CLI arguments and command contracts", () => {
     ["overview", "--base-url", "https://user:password@api.example"],
     ["overview", "--base-url", "https://api.example/?token=secret"],
     ["overview", "--base-url", "file:///tmp/data"],
-    ["assets", "DOGE"],
+    ["assets", "bad/path"],
     ["wallet", wallet, "--cursor", "abc"],
     ["wallet", wallet, "--history", "all"],
     ["watchlist"],
@@ -111,6 +111,18 @@ describe("public CLI arguments and command contracts", () => {
       ).searchParams.get("q"),
     ).toBe("$(echo hello)");
   });
+  it("discovers new symbols before querying market or liquidation data", async () => {
+    for (const args of [["assets", "ANT"], ["liquidations", "--asset", "new1"]]) {
+      const io = output();
+      const urls: string[] = [];
+      expect(await runCli(args, { ...io, fetch: async (url: string) => {
+        urls.push(String(url));
+        return response({ assets: [{ symbol: "ANT", instrument: 3 }, { symbol: "NEW1", instrument: 1500000000 }] });
+      }})).toBe(0);
+      expect(urls).toEqual([`${DEFAULT_BASE_URL}/api/assets`, DEFAULT_BASE_URL + (args[0] === "assets"
+        ? "/api/assets/3/market" : "/api/liquidations?instrument=1500000000")]);
+    }
+  });
   it("maps paged directory, rolling leaderboard and asset requests exactly", () => {
     expect(
       parseArgs(["wallets", "--page", "2", "--sort", "currentOpenNotional"], {})
@@ -128,14 +140,14 @@ describe("public CLI arguments and command contracts", () => {
     expect(
       parseArgs(["leaderboard", "--metric", "paper", "--page", "1", "--q", "Alice"], {}).url,
     ).toBe(`${DEFAULT_BASE_URL}/api/leaderboard?page=1&metric=paper&window=all&q=Alice`);
-    expect(parseArgs(["assets", "eth"], {}).url).toBe(
+    expect(parseArgs(["assets", "1"], {}).url).toBe(
       `${DEFAULT_BASE_URL}/api/assets/1/market`,
     );
     expect(parseArgs(["house"], {}).url).toBe(`${DEFAULT_BASE_URL}/api/house`);
     expect(parseArgs(["paper"], {}).url).toBe(`${DEFAULT_BASE_URL}/api/paper/economics`);
     expect(
       parseArgs(
-        ["liquidations", "--asset", "ETH", "--cursor", "opaque+/cursor"],
+        ["liquidations", "--asset", "1", "--cursor", "opaque+/cursor"],
         {},
       ).url,
     ).toBe(

@@ -73,7 +73,7 @@
 }
 .asset-selectors {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(245px, 100%), 1fr));
   border-block: 1px solid var(--ink);
   margin: 22px 0 27px;
 }

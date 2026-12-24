@@ -223,7 +223,7 @@ export function marketResponse(
   return {
     activity,
     instrument,
-    symbol: instrument === 2 ? "SP500" : instrument === 1 ? "ETH" : "BTC",
+    symbol: ["BTC", "ETH", "SP500", "ANT"][instrument],
     price: { priceUsd: points.at(-1)!.priceUsd, sourceAt: at, receivedAt: at },
     points,
     trades: Array.from({ length: 12 }, (_, index) => ({
@@ -679,7 +679,7 @@ export async function mockSources(
       await route.fulfill({ json: rwaResponse(options.stale) });
       return;
     }
-    const marketMatch = url.pathname.match(/^\/api\/assets\/([012])\/market$/);
+    const marketMatch = url.pathname.match(/^\/api\/assets\/(\d+)\/market$/);
     if (marketMatch) {
       await route.fulfill({
         json: marketResponse(Number(marketMatch[1]), options.stale, Date.now(),

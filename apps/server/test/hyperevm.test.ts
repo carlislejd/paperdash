@@ -17,7 +17,7 @@ vi.mock("node:crypto", async (original) => {
         const key = data.toString("hex");
         return ({ "01": "2756d7c52baee85cacb504f6ee1df7aad6809ac8d94a4a111d76991f90d36d6e",
           "02": "f77b91537421a0092f1c068f85af316caf7fd8d8461e8b0305022ee6f5f0faae",
-          "03": "3e006d0daee1fcbaa71c160a72291374783da5f720a33db0a51c8f84bde3aa04",
+          "03": "b362fc57ff569dc2fea47183d1241567a2e308116496aeb39d51ec3d5e4ae304",
         } as Record<string, string>)[key] ?? crypto.createHash(algorithm).update(data).digest("hex");
       },
     }; return instance;

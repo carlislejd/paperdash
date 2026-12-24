@@ -1,3 +1,4 @@
+import { markets as listMarkets } from "./instruments.js";
 import { createStore } from "./store.js";
 import { addressSchema } from "./schemas.js";
 import type { AssetMarketResponse } from "../../../packages/shared/src/types.js";
@@ -6,6 +7,7 @@ import type { MarketConnection } from "./market-feed.js";
 const store = await createStore({ autoMigrate: false });
 try {
   const address = process.argv[2] ? addressSchema.parse(process.argv[2]) : null;
+  const ids = (await listMarkets(store)).map(m => m.instrument);
   const [
     heartbeat,
     stream,
@@ -24,7 +26,7 @@ try {
     store.positionMetrics.read(address ?? undefined),
     store.get<MarketConnection>("market-connection"),
     Promise.all(
-      [0, 1, 2].map((instrument) =>
+      ids.map((instrument) =>
         store.get<AssetMarketResponse>(`market:${instrument}`),
       ),
     ),
@@ -40,10 +42,10 @@ try {
         stats,
         positionMetrics,
         marketConnection: marketConnection?.value ?? null,
-        markets: markets.map((saved, instrument) =>
+        markets: markets.map((saved, index) =>
           saved
             ? {
-                instrument,
+                instrument: ids[index],
                 symbol: saved.value.symbol,
                 price: saved.value.price?.priceUsd ?? null,
                 sourceAt: saved.value.price?.sourceAt ?? null,
@@ -64,7 +66,7 @@ try {
                       heartbeat?.value.errors?.recent,
                   ),
               }
-            : { instrument, available: false },
+            : { instrument: ids[index], available: false },
         ),
         ...(address ? { address, jobs } : {}),
       },

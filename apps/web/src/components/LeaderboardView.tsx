@@ -1,3 +1,4 @@
+import { marketLabel } from "../../../../packages/shared/src/markets";
 import { useState } from "react";
 import type { LeaderboardResponse } from "../../../../packages/shared/src/types";
 import {
@@ -30,14 +31,7 @@ function TradedAssets({ instruments }: { instruments?: number[] | null }) {
       {[...new Set(instruments)]
         .sort((a, b) => a - b)
         .map((instrument) => {
-          const symbol =
-            instrument === 0
-              ? "BTC"
-              : instrument === 1
-                ? "ETH"
-                : instrument === 2
-                  ? "SP500"
-                  : `Asset ${instrument}`;
+          const symbol = marketLabel(instrument);
           return (
             <span
               className="leaderboard-asset"

@@ -152,7 +152,7 @@ describe("RWA & S&P 500 snapshot collector", () => {
       "/state/house/current?pool=rwa": {
         ok: true, sourceAsOfMs: now - 389, head: [now - 389,100,0,0,123,456],
         heads: { "1000": { baseTimeMs: now - 2000, timeOffsetsMs: [0,1000],
-          columns: { l_SP500: [99,0], s_SP500: [88,12.25] } } },
+          columns: { l_SP500: [99,0], s_SP500: [88,12.25], l_ANT: [0,2], s_ANT: [0,3], l_NEW1: [0,0], s_NEW1: [0,6], l_ORPHAN: [0,2] } } },
       },
       "/query/seed-raise/history": { raised: [[now, 12, 9]], contributors: 1 },
       "/query/seed-raise/activity": [
@@ -166,7 +166,13 @@ describe("RWA & S&P 500 snapshot collector", () => {
     expect(snap.seedRaise.history[0].raisedUsd).toBe(12);
     expect(snap.seedRaise.activity.map(a => a.kind)).toEqual(["withdraw"]);
     await refreshAssetAnalytics(store, now);
-    const asset = (await readAssets(store, now)).assets.find(a => a.instrument === 2);
+    const { assets } = await readAssets(store, now);
+    expect(assets.map(a => a.symbol)).toEqual(["SP500", "ANT", "NEW1"]);
+    expect(assets[1].openInterest.totalRaw).toBe("5000000000000000000");
+    expect(assets[2].openInterest.longRaw).toBe("0");
+    await refreshMarkets(store, now);
+    expect((await store.get(`market:${assets[2].instrument}`))?.value).toMatchObject({ symbol: "NEW1", price: null });
+    const asset = assets.find(a => a.instrument === 2);
     expect(asset?.openInterest).toMatchObject({ longSharePct: 0, shortSharePct: 100 });
     expect(asset?.history.at(-1)?.sourceAt).toBe(now - 389);
     const fallback = await refreshRwaSnapshot(store, mockUpstream({}), now + 20000, fetcher);

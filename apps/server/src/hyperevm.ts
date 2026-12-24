@@ -8,9 +8,9 @@ export const HYPEREVM_DEPLOYMENT = {
   paper: "0xe40f17915daa230324030003a197cdaef2261c0e",
   staking: "0xaad6c7b0cc3014fc80ffedae0ed7ce5967b0f016",
   paperImplementation: "0x433bd418ec92818a960585f4d5fae563e735bb4a",
-  stakingImplementation: "0xe6e3519455170913c5c3bfe541dd918a2d0cbb15",
+  stakingImplementation: "0xff6be317a7dc7ac8f6016b2ee9031f6109db339d",
   paperCodeSha256: "f77b91537421a0092f1c068f85af316caf7fd8d8461e8b0305022ee6f5f0faae",
-  stakingCodeSha256: "3e006d0daee1fcbaa71c160a72291374783da5f720a33db0a51c8f84bde3aa04",
+  stakingCodeSha256: "b362fc57ff569dc2fea47183d1241567a2e308116496aeb39d51ec3d5e4ae304",
   multicall: "0xca11bde05977b3631167028862be2a173976ca11",
   multicallCodeSha256: "2756d7c52baee85cacb504f6ee1df7aad6809ac8d94a4a111d76991f90d36d6e",
 } as const;

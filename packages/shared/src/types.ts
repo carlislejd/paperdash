@@ -17,6 +17,7 @@ export interface ProtocolSummary {
   activity: { volume: Raw; open: number };
   fees: { pending: Raw; lifetime: Raw };
   paper: { supply: Raw; staked: Raw; [key: string]: Raw };
+  pools?: { main: NonNullable<ProtocolSummary["rwa"]>; rwa?: ProtocolSummary["rwa"] };
   rwa?: {
     cashRaw: Raw;
     bankrollAvailableRaw: Raw;
@@ -109,6 +110,7 @@ export interface WalletBatchResponse {
   error?: string;
 }
 export interface TradeEvent {
+  symbol?: string;
   id: string;
   ts: number;
   wallet: string;
@@ -718,6 +720,7 @@ export interface LiquidationTotals {
   notionalUsd: number;
 }
 export interface LiquidationsResponse {
+  markets?: { instrument: number; symbol: string }[];
   panelRevision?: string;
   items: TradeEvent[];
   nextCursor: string | null;

@@ -174,6 +174,7 @@ describe.skipIf(!url)("PostgreSQL durable liquidation projection", () => {
           { instrument: 0, count: 0, notionalUsd: 0 },
           { instrument: 1, count: 1, notionalUsd: 7 },
           { instrument: 2, count: 0, notionalUsd: 0 },
+          { instrument: 3, count: 0, notionalUsd: 0 },
         ],
       });
       expect(hourly.hourly.buckets.at(-1)?.assets[1]).toEqual({

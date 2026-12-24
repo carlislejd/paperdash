@@ -113,7 +113,7 @@ function source(path: string): unknown {
       fees: { pending: "0", lifetime: "0" },
       paper: { supply: "0", staked: "0" },
     };
-  if (path === "/state/house/current")
+  if (path === "/state/house/current?pool=main")
     return {
       ok: true,
       historyGeneration: "fixture",

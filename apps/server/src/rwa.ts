@@ -1,3 +1,4 @@
+import { instrumentFor, RWA_HEADS, maxMarkets, type NamedOi } from "./instruments.js";
 import { z } from "zod";
 import type {
   AssetMarketResponse,
@@ -12,7 +13,7 @@ import type { Store } from "./store.js";
 import type { Upstream } from "./upstream.js";
 import { nySession } from "../../../packages/shared/src/ny-session.js";
 import { addressSchema } from "./schemas.js";
-import { retainSp500Oi, sourceUsdRaw } from "./assets.js";
+import { sourceUsdRaw } from "./assets.js";
 
 export const RWA_SNAPSHOT_KEY = "rwa-snapshot";
 const HYPERLIQUID_INFO_URL = "https://api.hyperliquid.xyz/info";
@@ -26,14 +27,11 @@ const rwaHouseSchema = z.object({
     "1000": z.object({
       baseTimeMs: z.number().int().nonnegative().safe(),
       timeOffsetsMs: z.array(z.number().int().nonnegative().safe()),
-      columns: z.object({
-        l_SP500: z.array(z.number().finite().nonnegative().nullable()),
-        s_SP500: z.array(z.number().finite().nonnegative().nullable()),
-      }),
+      columns: z.record(z.string(), z.unknown()),
     }).optional(),
   }).optional(),
   legend: z.array(z.string()).default([]),
-  head: z.array(z.number().finite()).default([]),
+  head: z.array(z.number().finite().nullable()).default([]),
 });
 
 const seedRaiseHistorySchema = z.object({
@@ -280,11 +278,11 @@ function emptyMarket(): Sp500MarketSnapshot {
   };
 }
 
-function extractSp500Oi(house: z.infer<typeof rwaHouseSchema> | null, now: number) {
+function extractOi(house: z.infer<typeof rwaHouseSchema> | null, now: number, symbol: string) {
   if (!house) return null;
   const sourceAt = house.sourceAsOfMs ?? house.head[0];
   if (house.sourceAsOfMs != null && house.head.length && house.head[0] !== sourceAt) return null;
-  if (!Number.isSafeInteger(sourceAt) || sourceAt < 0 || sourceAt > now + 30000) return null;
+  if (sourceAt == null || !Number.isSafeInteger(sourceAt) || sourceAt < 0 || sourceAt > now + 30000) return null;
   const series = house.heads?.["1000"];
   let long: number | null, short: number | null;
   if (series) {
@@ -293,9 +291,14 @@ function extractSp500Oi(house: z.infer<typeof rwaHouseSchema> | null, now: numbe
     const bucket = Math.floor(sourceAt / 1000) * 1000;
     const i = series.timeOffsetsMs.lastIndexOf(bucket - series.baseTimeMs);
     if (i < 0) return null;
-    long = series.columns.l_SP500[i];
-    short = series.columns.s_SP500[i];
+    const side = (key: string) => {
+      const column = series.columns[key];
+      return Array.isArray(column) && Number.isFinite(column[i]) ? column[i] as number : null;
+    };
+    long = side(`l_${symbol}`);
+    short = side(`s_${symbol}`);
   } else {
+    if (symbol !== "SP500") return null;
     const names = house.legend?.map(s => s.toLowerCase()) ?? [];
     long = house.head[names.findIndex(s => s === "l_sp500" || s === "sp500_l")];
     short = house.head[names.findIndex(s => s === "s_sp500" || s === "sp500_s")];
@@ -352,12 +355,33 @@ export async function refreshRwaSnapshot(
       ? upstream.request("/query/seed-raise/activity", seedRaiseActivitySchema).catch(() => null) : null,
   ]);
   if (signal?.aborted) throw new Error("RWA refresh cancelled");
-  const oi = extractSp500Oi(house, now);
+  const columns = house?.heads?.["1000"]?.columns ?? {};
+  const symbols = new Set(["SP500", "ANT", ...Object.keys(columns)
+    .filter(key => key.startsWith("l_")).map(key => key.slice(2))]);
+  const savedHeads = await store.get<NamedOi[]>(RWA_HEADS);
+  const heads = new Map(savedHeads?.value.map(row => [row.instrument, row]));
   let pool = prior?.pool ?? emptyPool();
-  if (oi && oi.oiSourceAt >= (pool.oiSourceAt ?? 0)) {
-    await retainSp500Oi(store, oi.longOiRaw, oi.shortOiRaw, oi.oiSourceAt, now);
-    pool = { ...pool, ...oi };
+  for (const symbol of symbols) {
+    const oi = extractOi(house, now, symbol);
+    if (!oi) continue;
+    let instrument: number;
+    try { instrument = instrumentFor(symbol); } catch { continue; }
+    const previous = heads.get(instrument);
+    if (instrument < 2 || (previous && (previous.symbol !== symbol || previous.sourceAt > oi.oiSourceAt))) continue;
+    if (!previous && heads.size >= maxMarkets - 2) continue;
+    if (instrument === 2) {
+      if (oi.oiSourceAt < (pool.oiSourceAt ?? 0)) continue;
+      pool = { ...pool, ...oi };
+    }
+    const sample = {
+      instrument, symbol, time: Math.floor(oi.oiSourceAt / 60000) * 60000,
+      longRaw: oi.longOiRaw, shortRaw: oi.shortOiRaw, sourceBlock: null,
+      sourceAt: oi.oiSourceAt, receivedAt: now,
+    };
+    await store.analytics.sample(sample);
+    heads.set(instrument, sample);
   }
+  if (heads.size) await store.put(RWA_HEADS, [...heads.values()], now);
   const seedRaise = { ...seed };
   if (history) {
     const rows = history.raised.filter(([time, value]) =>

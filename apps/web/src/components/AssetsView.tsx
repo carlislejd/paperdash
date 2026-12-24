@@ -1,3 +1,4 @@
+import { referenceMarkets, referenceIds } from "../../../../packages/shared/src/markets";
 import { useMemo } from "react";
 import { niceChartAxis } from "../lib/chart-axis";
 import type {
@@ -409,7 +410,7 @@ export function AssetsView({
     >
       <div className="analytics-heading">
         <div>
-          <span className="analytics-eyebrow">BTC, ETH &amp; SP500</span>
+          <span className="analytics-eyebrow">Papertrade markets</span>
           <h2 id="assets-heading">Assets</h2>
         </div>
         <AnalyticsStatus
@@ -431,9 +432,9 @@ export function AssetsView({
       )}
       <div className="asset-selectors" aria-label="Select an asset">
         {[
-          { instrument: 0, symbol: "BTC", name: "Bitcoin", mark: "₿" },
-          { instrument: 1, symbol: "ETH", name: "Ethereum", mark: "Ξ" },
-          { instrument: 2, symbol: "SP500", name: "S&P 500 · Daily", mark: "500" },
+          ...referenceMarkets,
+          ...(data?.assets ?? []).filter(a => !referenceIds.includes(a.instrument))
+            .map(({ instrument, symbol }) => ({ instrument, symbol, name: "Papertrade", mark: symbol.slice(0, 3) })),
         ].map((market) => {
           const asset = data?.assets.find(
             (item) => item.instrument === market.instrument,

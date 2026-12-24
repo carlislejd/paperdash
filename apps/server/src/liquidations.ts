@@ -1,3 +1,5 @@
+import { markets } from "./instruments.js";
+import { isMarketId } from "../../../packages/shared/src/markets.js";
 import type {
   LiquidationTotals,
   LiquidationsResponse,
@@ -37,13 +39,15 @@ export async function refreshLiquidations(
   now = Date.now(),
 ): Promise<PanelPublication[]> {
   const publications: PanelPublication[] = [];
-  for (const instrument of [undefined, 0, 1, 2]) {
+  const listings = (await markets(store)).map(({ instrument, symbol }) => ({ instrument, symbol }));
+  for (const instrument of [undefined, ...listings.map(m => m.instrument)]) {
     const [stats, page] = await Promise.all([
       store.liquidations.stats(instrument, now),
       store.liquidations.page(instrument, undefined, now),
     ]);
     const response: LiquidationsResponse = {
       ...page,
+      markets: listings,
       stats: { hour: stats.hour, day: stats.day },
       hourly: stats.hourly,
       windowTo: now,
@@ -76,7 +80,7 @@ export async function readLiquidations(
   cursor?: string,
   now = Date.now(),
 ): Promise<LiquidationsResponse> {
-  if (instrument !== undefined && ![0, 1, 2].includes(instrument))
+  if (instrument !== undefined && !isMarketId(instrument))
     throw new Error("Unknown liquidation instrument");
   const [saved, heartbeat, overview] = await Promise.all([
     store.get<LiquidationsResponse>(key(instrument)),

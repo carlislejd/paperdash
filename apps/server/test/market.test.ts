@@ -158,7 +158,8 @@ describe("retained live market data", () => {
       expect(response.statusCode).toBe(200);
       expect(response.json().price.sourceAt).toBe(at);
       expect(spy).not.toHaveBeenCalled();
-      expect((await app.inject("/api/assets/3/market")).statusCode).toBe(400);
+      expect((await app.inject("/api/assets/3/market")).json().symbol).toBe("ANT");
+      expect((await app.inject("/api/assets/99/market")).statusCode).toBe(400);
       expect(
         (await app.inject("/api/assets/0/market?ignored=1")).statusCode,
       ).toBe(200);
