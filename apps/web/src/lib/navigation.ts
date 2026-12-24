@@ -1,3 +1,4 @@
+import { marketParam } from "../../../../packages/shared/src/markets";
 import type { LeaderboardResponse } from "../../../../packages/shared/src/types";
 
 export type DashboardView =
@@ -26,6 +27,6 @@ export function readDashboardRoute(search: string) {
     view === "leaderboard" && (rank === "paper" || rank === "volume" || rank === "trades")
       ? rank : "pnl";
   const assetParam = params.get("asset");
-  const asset = assetParam === "2" ? 2 : assetParam === "1" ? 1 : 0;
+  const asset = marketParam(assetParam) ? Number(assetParam) : 0;
   return { view, metric, asset };
 }

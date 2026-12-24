@@ -28,6 +28,7 @@ const GLOBAL_FLAGS = [
 const COMMAND_FLAGS = {
   tvl: [],
   overview: [],
+  regime: [],
   wallets: ["page", "sort", "q"],
   watchlist: [],
   wallet: ["history", "cursor"],
@@ -50,6 +51,7 @@ From the repository: node scripts/paperdash.mjs COMMAND [ARGUMENT] [OPTIONS]
 Commands:
   tvl                         Exact raw TVL, source and freshness
   overview                    Protocol summary, recent observations and history
+  regime                      Mint, LP, staking, and markets in one snapshot
   wallets                     One page of the public account directory
     --page N --sort KEY --q SEARCH
   watchlist ADDRESSES          Retained summaries and recent activity for 1..25 wallets
@@ -58,14 +60,14 @@ Commands:
     --history cashflows|trades [--cursor CURSOR]
   positions [ADDRESS]         Wallet open positions; without address, global count
   risk ADDRESS                Wallet initial margin by distance to recorded bust prices
-  assets [BTC|ETH|0|1]         Asset summaries; with asset, recent price/trade view
+  assets [SYMBOL|ID]         Asset summaries; with asset, recent price/trade view
   leaderboard                 Rolling 24h activity or current PAPER ownership, one page
     --metric pnl|volume|trades|paper --page N --q SEARCH
     PAPER only: --window all|24h (default all); ownership remains current
   house                       House Funds, component history and observed changes
   paper                       PAPER supply, participation and allocated-reward history
   liquidations                Observed liquidations with rolling 1h/24h totals
-    --asset BTC|ETH|0|1 --cursor CURSOR
+    --asset SYMBOL|ID --cursor CURSOR
   indexing                    Saved collector/backfill coverage
   health                      API readiness (may report degraded collection)
 
@@ -185,6 +187,13 @@ export function parseArgs(argv, env = process.env) {
     );
   const query = new URLSearchParams();
   let path;
+  const asset = command === "assets" ? argument : options.asset;
+  let discover;
+  if (asset !== undefined && !/^(0|[1-9]\d{0,9})$/.test(asset)) {
+    if (!/^[a-z0-9][a-z0-9._-]{0,31}$/i.test(asset)) invalid("Invalid asset symbol.");
+    discover = asset.toUpperCase();
+  }
+  if (command === "regime") path = "/api/agent/regime";
   if (
     command === "tvl" ||
     command === "overview" ||
@@ -196,14 +205,7 @@ export function parseArgs(argv, env = process.env) {
   if (command === "paper") path = "/api/paper/economics";
   if (command === "liquidations") {
     path = "/api/liquidations";
-    if (options.asset) {
-      const instrument = { BTC: 0, ETH: 1, 0: 0, 1: 1 }[
-        options.asset.toUpperCase()
-      ];
-      if (instrument === undefined)
-        invalid("--asset must be BTC, ETH, 0 or 1.");
-      query.set("instrument", String(instrument));
-    }
+    if (asset) query.set("instrument", discover ?? asset);
     if (options.cursor) {
       if (options.cursor.length > 1024)
         invalid("--cursor must have at most 1024 characters.");
@@ -269,16 +271,12 @@ export function parseArgs(argv, env = process.env) {
   }
   if (command === "assets") {
     path = "/api/assets";
-    if (argument !== undefined) {
-      const instrument = { BTC: 0, ETH: 1, 0: 0, 1: 1 }[argument.toUpperCase()];
-      if (instrument === undefined)
-        invalid("The asset must be BTC, ETH, 0 or 1.");
-      path += `/${instrument}/market`;
-    }
+    if (asset) path += `/${discover ?? asset}/market`;
   }
   return {
     command,
     argument,
+    discover,
     history: options.history,
     pretty: Boolean(options.pretty),
     requireFresh: Boolean(options["require-fresh"]),
@@ -559,6 +557,17 @@ export async function runCli(argv = process.argv.slice(2), dependencies = {}) {
     if (config.help) {
       stdout(HELP);
       return 0;
+    }
+    if (config.discover) {
+      const now = dependencies.now ?? Date.now;
+      const started = now();
+      const url = config.url.replace(/\/api\/(assets\/|liquidations\?).*$/, "/api/assets");
+      const index = await requestJson({ ...config, url }, dependencies);
+      const id = index.assets?.find(row => row.symbol === config.discover)?.instrument;
+      if (!Number.isSafeInteger(id) || id < 0) invalid("Asset unavailable. Check the assets command.");
+      config.maxWaitMs -= Math.max(0, now() - started);
+      config.url = config.command === "assets" ? `${url}/${id}/market`
+        : config.url.replace(`?instrument=${config.discover}`, `?instrument=${id}`);
     }
     const body = await requestJson(config, dependencies);
     stdout(

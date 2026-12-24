@@ -1,3 +1,4 @@
+import { instrumentFor } from "./instruments.js";
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import type { TradeEvent } from "../../../packages/shared/src/types.js";
@@ -22,31 +23,20 @@ const tradeSequence = z.union([
 ]);
 const time = z.number().int().nonnegative().safe();
 const hash = z.string().regex(/^0x[\da-fA-F]{64}$/);
-export const summarySchema = z.object({
+const poolSchema = z.object({
+  cashRaw: uint, bankrollAvailableRaw: rawSchema, totalQueuedRaw: uint,
+  queuePendingCount: time, sideBucketRaw: uint, trackedLpRaw: rawSchema,
+  insolventSinceRaw: uint, openPositionCount: time,
+});
+const balances = z.object({ tvl: uint, margin: uint });
+const legacyBalances = balances.extend({ lp: uint, reserve: uint, queue: uint });
+const summaryBase = z.object({
   ok: z.boolean().default(true),
   source: z.object({ block: uint, at: time, genesis: time.optional() }),
-  balances: z.object({
-    tvl: uint,
-    margin: uint,
-    lp: uint,
-    reserve: uint,
-    queue: uint,
-  }),
   activity: z.object({ volume: uint, open: time }),
   fees: z.object({ pending: uint, lifetime: uint }),
   paper: z.object({ supply: uint, staked: uint }).catchall(rawSchema),
-  rwa: z
-    .object({
-      cashRaw: rawSchema,
-      bankrollAvailableRaw: rawSchema,
-      totalQueuedRaw: rawSchema,
-      queuePendingCount: time,
-      sideBucketRaw: rawSchema,
-      trackedLpRaw: rawSchema,
-      insolventSinceRaw: rawSchema,
-      openPositionCount: time,
-    })
-    .optional(),
+  rwa: poolSchema.optional(),
   seedRaise: z
     .object({
       state: z.string().max(64),
@@ -59,6 +49,20 @@ export const summarySchema = z.object({
     .passthrough()
     .optional(),
 });
+// Never fall through to legacy balances when the upstream sent malformed pools.
+export const summarySchema = z.union([
+  summaryBase.extend({
+    pools: z.object({ main: poolSchema, rwa: poolSchema.optional() }), balances,
+  }).transform(value => {
+    const { main, rwa } = value.pools;
+    return {
+      ...value, rwa,
+      balances: { ...value.balances, lp: main.cashRaw, reserve: main.sideBucketRaw, queue: main.totalQueuedRaw },
+      paper: { ...value.paper, trackedLp: main.trackedLpRaw },
+    };
+  }),
+  summaryBase.extend({ pools: z.undefined().optional(), balances: legacyBalances }),
+]);
 export const accountSchema = z.object({
   address: addressSchema,
   leaderboardName: z.string().max(200).nullable(),
@@ -253,21 +257,9 @@ export function normalizeTrade(
     typeof t.instrument === "string"
       ? t.instrument.trim().toUpperCase()
       : null;
-  if (
-    namedInstrument !== null &&
-    !["BTC", "ETH", "SP500"].includes(namedInstrument) &&
-    !/^\d+$/.test(namedInstrument)
-  )
-    throw new Error("Unknown trade instrument");
-  const instrument =
-    namedInstrument === "BTC"
-      ? 0
-      : namedInstrument === "ETH"
-        ? 1
-        : namedInstrument === "SP500"
-          ? 2
-          : Number(t.instrument);
-  if (!Number.isInteger(instrument) || instrument < 0)
+  const symbol = namedInstrument && !/^\d+$/.test(namedInstrument) ? namedInstrument : null;
+  const instrument = symbol ? instrumentFor(symbol) : Number(t.instrument);
+  if (!Number.isInteger(instrument) || instrument < 0 || (!symbol && instrument >= 0x40000000) || namedInstrument === "")
     throw new Error("Unknown trade instrument");
   const ts = t.ts < 1e12 ? t.ts * 1000 : t.ts;
   if (!Number.isSafeInteger(ts)) throw new Error("Invalid trade timestamp");
@@ -288,6 +280,7 @@ export function normalizeTrade(
       ? `recent:${t.seq}:${digest(fields).slice(0, 16)}`
       : `stream:${observationId ?? digest(fields)}`,
     ...fields,
+    ...(symbol && instrument >= 0x40000000 ? { symbol } : {}),
     provenance,
     ...((t.kind === "open" ? t.entry : t.exit) === undefined
       ? {}

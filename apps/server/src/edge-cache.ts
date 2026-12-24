@@ -1,3 +1,4 @@
+import { referenceIds } from "../../../packages/shared/src/markets.js";
 import type { FastifyReply, FastifyRequest } from "fastify";
 import { marketMinPnlUsd } from "../../../packages/shared/src/types.js";
 
@@ -5,10 +6,8 @@ const snapshots = new Set([
   "/api/overview",
   "/api/assets",
   "/api/rwa",
-  "/api/assets/0/market",
-  "/api/assets/1/market",
-  "/api/assets/2/market",
-  ...[0, 1, 2].flatMap((instrument) =>
+  ...referenceIds.map(id => `/api/assets/${id}/market`),
+  ...referenceIds.flatMap((instrument) =>
     ["5m", "15m", "1h"].flatMap((window) => [
       `/api/assets/${instrument}/market?window=${window}`,
       ...["all", "profitable"].map(

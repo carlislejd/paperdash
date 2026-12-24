@@ -1,3 +1,5 @@
+import { readRegime } from "./agent-regime.js";
+import { marketParam } from "../../../packages/shared/src/markets.js";
 import Fastify, { type FastifyInstance } from "fastify";
 import cors from "@fastify/cors";
 import rateLimit from "@fastify/rate-limit";
@@ -169,6 +171,10 @@ export async function buildApi(
     await store.recordRankingsTap(tapId, event === "wallet-open");
     return reply.code(204).send();
   });
+  app.get("/api/agent/regime", async (_req, reply) => {
+    reply.header("Cache-Control", "no-store");
+    return reads.read("agent:regime", () => readRegime(store));
+  });
   app.get("/api/overview", async (req, reply) =>
     analyticsResponse(
       req,
@@ -262,7 +268,7 @@ export async function buildApi(
   app.get("/api/liquidations", async (req, reply) => {
     const query = z
       .object({
-        instrument: z.enum(["0", "1", "2"]).transform(Number).optional(),
+        instrument: z.string().refine(marketParam).transform(Number).optional(),
         cursor: z.string().min(1).max(1024).optional(),
       })
       .parse(req.query);
@@ -292,7 +298,7 @@ export async function buildApi(
   });
   app.get("/api/assets/:instrument/market", async (req, reply) => {
     const { instrument } = z
-      .object({ instrument: z.enum(["0", "1", "2"]).transform(Number) })
+      .object({ instrument: z.string().refine(marketParam).transform(Number) })
       .parse(req.params);
     const { window, segment, minPnl, activity } = z
       .object({
@@ -475,13 +481,9 @@ export async function buildApi(
                 .split(",")
                 .map((topic) =>
                   z
-                    .enum([
-                      "overview",
-                      "trades",
-                      "asset:0",
-                      "asset:1",
-                      "asset:2",
-                      "liquidations",
+                    .union([
+                      z.enum(["overview", "trades", "liquidations"]),
+                      z.string().startsWith("asset:").refine(t => marketParam(t.slice(6))),
                     ])
                     .parse(topic),
                 ),

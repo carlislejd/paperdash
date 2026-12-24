@@ -1,3 +1,4 @@
+import { referenceMarkets } from "../../../packages/shared/src/markets.js";
 import WebSocket from "ws";
 import { z } from "zod";
 import type { MarketQuote } from "./market-store.js";
@@ -11,11 +12,11 @@ const side = z
   })
   .nullable();
 const bbo = z.object({
-  coin: z.enum(["BTC", "ETH", "xyz:SP500"]),
+  coin: z.string().max(64),
   time: z.number().int().nonnegative().safe(),
   bbo: z.tuple([side, side]),
 });
-const MARKET_COINS = ["BTC", "ETH", "xyz:SP500"] as const;
+const MARKET_COINS = referenceMarkets.map(m => m.feedCoin);
 /** Hyperliquid BBO changes are USD quotes, not Papertrade execution prices. */
 export function decodeMarketQuote(
   input: unknown,
@@ -36,10 +37,10 @@ export function decodeMarketQuote(
   )
     return null;
   const priceUsd = bid + (ask - bid) / 2;
-  if (!Number.isFinite(priceUsd)) return null;
+  const market = referenceMarkets.find(m => m.feedCoin === value.coin);
+  if (!market || !Number.isFinite(priceUsd)) return null;
   return {
-    instrument:
-      value.coin === "BTC" ? 0 : value.coin === "ETH" ? 1 : 2,
+    instrument: market.instrument,
     priceUsd,
     sourceAt: value.time,
     receivedAt,

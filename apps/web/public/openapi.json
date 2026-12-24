@@ -1,0 +1,412 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Paperclub public analytics",
+    "version": "2026-12-24",
+    "description": "Unix milliseconds. Raw balances: 18 decimals. Instruments are local IDs."
+  },
+  "servers": [
+    {
+      "url": "https://paperdash-api.onrender.com"
+    }
+  ],
+  "security": [],
+  "paths": {
+    "/api/agent/regime": {
+      "get": {
+        "operationId": "getRegime",
+        "summary": "LP, mint economics, staking and market observations",
+        "responses": {
+          "200": {
+            "description": "Read-only snapshot; null means unavailable. Check stale flags.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "asOf": {
+                      "type": "integer"
+                    },
+                    "sourceAt": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
+                    },
+                    "summaryStale": {
+                      "type": "boolean"
+                    },
+                    "stale": {
+                      "type": "boolean"
+                    },
+                    "assetsStale": {
+                      "type": "boolean"
+                    },
+                    "historyGap": {
+                      "type": [
+                        "boolean",
+                        "null"
+                      ]
+                    },
+                    "stream": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "lp": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "trackedRaw": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "capRaw": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "cliffRaw": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "toCapRaw": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "toCliffRaw": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "queueDebtRaw": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "rwaQueueDebtRaw": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "trackedRaw",
+                        "capRaw",
+                        "cliffRaw",
+                        "toCapRaw",
+                        "toCliffRaw",
+                        "queueDebtRaw",
+                        "rwaQueueDebtRaw"
+                      ]
+                    },
+                    "mint": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "model": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "legacyRegime": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "legacyPaperPerUsd": {
+                          "type": [
+                            "number",
+                            "null"
+                          ]
+                        },
+                        "basePaperPerUsd": {
+                          "type": [
+                            "number",
+                            "null"
+                          ]
+                        },
+                        "refillMultiplier": {
+                          "type": [
+                            "number",
+                            "null"
+                          ]
+                        },
+                        "effectivePaperPerUsd": {
+                          "type": [
+                            "number",
+                            "null"
+                          ],
+                          "description": "Marginal PAPER/USD assuming full deficit-refilling credit when insolvent. Only that portion earns the multiplier."
+                        }
+                      },
+                      "required": [
+                        "model",
+                        "legacyRegime",
+                        "legacyPaperPerUsd",
+                        "basePaperPerUsd",
+                        "refillMultiplier",
+                        "effectivePaperPerUsd"
+                      ]
+                    },
+                    "staking": {
+                      "type": "object",
+                      "properties": {
+                        "participationBps": {
+                          "type": [
+                            "integer",
+                            "null"
+                          ]
+                        },
+                        "sourceAt": {
+                          "type": [
+                            "integer",
+                            "null"
+                          ]
+                        },
+                        "onchainAt": {
+                          "type": [
+                            "integer",
+                            "null"
+                          ]
+                        },
+                        "stale": {
+                          "type": "boolean"
+                        },
+                        "yield": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "usdPerPaperPerYearRaw": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "fromMs": {
+                              "type": [
+                                "integer",
+                                "null"
+                              ]
+                            },
+                            "toMs": {
+                              "type": [
+                                "integer",
+                                "null"
+                              ]
+                            }
+                          }
+                        }
+                      },
+                      "required": [
+                        "participationBps",
+                        "sourceAt",
+                        "onchainAt",
+                        "stale",
+                        "yield"
+                      ]
+                    },
+                    "assets": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "instrument": {
+                            "type": "integer"
+                          },
+                          "symbol": {
+                            "type": "string"
+                          },
+                          "longRaw": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "shortRaw": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "totalRaw": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "oiSourceAt": {
+                            "type": [
+                              "integer",
+                              "null"
+                            ]
+                          },
+                          "oiStale": {
+                            "type": "boolean"
+                          },
+                          "feed": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "priceUsd": {
+                            "type": [
+                              "number",
+                              "null"
+                            ]
+                          },
+                          "priceSourceAt": {
+                            "type": [
+                              "integer",
+                              "null"
+                            ]
+                          },
+                          "priceStale": {
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "instrument",
+                          "symbol",
+                          "longRaw",
+                          "shortRaw",
+                          "totalRaw",
+                          "oiSourceAt",
+                          "oiStale",
+                          "feed",
+                          "priceUsd",
+                          "priceSourceAt",
+                          "priceStale"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "asOf",
+                    "sourceAt",
+                    "summaryStale",
+                    "stale",
+                    "assetsStale",
+                    "historyGap",
+                    "stream",
+                    "lp",
+                    "mint",
+                    "staking",
+                    "assets"
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited; respect Retry-After."
+          }
+        }
+      }
+    },
+    "/api/assets": {
+      "get": {
+        "operationId": "listAssets",
+        "summary": "Discover instrument IDs and open interest",
+        "responses": {
+          "200": {
+            "description": "Read-only snapshot; null means unavailable. Check stale flags.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "sourceAt": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
+                    },
+                    "stale": {
+                      "type": "boolean"
+                    },
+                    "assets": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "instrument": {
+                            "type": "integer"
+                          },
+                          "symbol": {
+                            "type": "string"
+                          },
+                          "openInterest": {
+                            "type": "object",
+                            "properties": {
+                              "longRaw": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "shortRaw": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "totalRaw": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "longRaw",
+                              "shortRaw",
+                              "totalRaw"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "instrument",
+                          "symbol",
+                          "openInterest"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "sourceAt",
+                    "stale",
+                    "assets"
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited; respect Retry-After."
+          }
+        }
+      }
+    }
+  }
+}

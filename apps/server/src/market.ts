@@ -1,3 +1,4 @@
+import { isMarketId, marketLabel } from "../../../packages/shared/src/markets.js";
 import type {
   AssetMarketResponse,
   MarketTradeSample,
@@ -11,7 +12,7 @@ import { visibleTrades, type Store } from "./store.js";
 import { activityHealth } from "./activity-health.js";
 import { PROFITABLE_SNAPSHOT_MAX_AGE_MS, type MarketActivityData, type ProfitableMarketData } from "./market-store.js";
 
-export const marketSymbols = ["BTC", "ETH", "SP500"] as const;
+import { markets } from "./instruments.js";
 interface ActivityView {
   activity: MarketActivity;
   trades: AssetMarketResponse["trades"];
@@ -49,7 +50,7 @@ const snapshotKey = (
 ) =>
   `market:${instrument}${segment === "profitable" ? `:profitable${minPnlUsd > 0 ? `:min-pnl:${minPnlUsd}` : ""}` : ""}`;
 export async function refreshMarkets(store: Store, now = Date.now()) {
-  for (const [instrument, symbol] of marketSymbols.entries()) {
+  for (const { instrument, symbol } of await markets(store)) {
     const data = await store.market.read(instrument, now);
     const visible = visibleTrades(data.rawTrades, 201);
     const response: SavedMarket = {
@@ -106,9 +107,7 @@ export async function readMarket(
   activity?: MarketActivity,
 ): Promise<AssetMarketResponse> {
   if (
-    !Number.isInteger(instrument) ||
-    instrument < 0 ||
-    instrument >= marketSymbols.length ||
+    !isMarketId(instrument) ||
     !["5m", "15m", "1h"].includes(window) ||
     !["all", "profitable"].includes(segment) ||
     !marketMinPnlUsd.includes(minPnlUsd) ||
@@ -190,7 +189,7 @@ export async function readMarket(
     segment,
     ...(activity === undefined ? {} : { activity }),
     instrument,
-    symbol: marketSymbols[instrument],
+    symbol: marketLabel(instrument),
     price: null,
     points: [],
     trades: [],

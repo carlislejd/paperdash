@@ -7,7 +7,17 @@ Public, read-only Papertrade analytics. Use this guide to answer questions about
 - JSON API base: https://paperdash-api.onrender.com
 - Standalone CLI: https://papertrade.club/paperclub.mjs
 - Authentication: none. All documented requests are GET requests.
-- Contract checked: October 11, 2026.
+- Contract checked: December 24, 2026.
+- Discovery: https://papertrade.club/llms.txt and https://papertrade.club/openapi.json
+
+## One-call protocol state
+
+`GET https://paperdash-api.onrender.com/api/agent/regime` or `node paperclub.mjs regime --pretty` reads saved observations only. Check `stale`, `summaryStale`, `staking.stale`, `assetsStale`, `historyGap` and each asset’s `oiStale` and `priceStale` before quoting data. Clocks are Unix milliseconds; `asOf` is assembly time, not a source timestamp. Null means unavailable. A historical trade gap does not mean the live stream is disconnected.
+
+- `lp` is main-pool tracked LP, signed distance to cap and cliff (limit minus LP), and queue debt. RWA debt is separate. Raw balances use 18 decimals.
+- `mint.effectivePaperPerUsd` is the marginal PAPER per dollar of eligible loss basis **fully credited toward any deficit**. Under [contract set 2](https://docs.papertrade.xyz/how/mint-curve/) the base rate is supply × rebateC36 / 10^36. Only deficit-refilling credit gets `refillMultiplier`; the rest gets `basePaperPerUsd`. This is not a quote for a finite trade. `legacyRegime` (flat below cliff, tail at or above it) and `legacyPaperPerUsd` are [historical comparisons](https://docs.papertrade.xyz/v1/how/mint-curve/), not the current rule.
+- `staking.participationBps` is the staked share of supply; `staking.yield.usdPerPaperPerYearRaw` is annualized observed USDC per staked PAPER (18 decimals), not percentage APY. See the observation window in `yield`.
+- `assets` provides open interest and reference prices, not executable quotes. New listings may have no independently verified feed. Never substitute another asset’s price.
 
 ## Quick start
 
@@ -43,7 +53,7 @@ The CLI prints one JSON object: `{command,url,fetchedAt,data}`. Direct API respo
 | Most trades in the last 24 hours, by wallet | `/api/leaderboard?metric=trades&page=0` | `rows[].tradeCount` |
 | Most observed volume in the last 24 hours, by wallet | `/api/leaderboard?metric=volume&page=0` | `rows[].volumeUsd` |
 | Observed trade counts and volume over the last 24 hours | `/api/assets` | `assets[].activity.counts`, `.notionalUsd`, `.windowFrom`, `.windowTo` |
-| BTC, ETH and SP500 open interest and long/short share | `/api/assets` | `assets[].openInterest` |
+| Per-market open interest and long/short share | `/api/assets` | `assets[].openInterest` |
 | Wallet balances, staking and initial history pages | `/api/wallets/ADDRESS` | `snapshot`, `cashflows`, `trades`, `portfolio` |
 | Wallet initial margin near recorded bust prices | `/api/wallets/ADDRESS` | `marginRisk.assets[].bands`, `.totals`, `.nearest`, snapshot/reference clocks and `coverage` |
 | Retained summaries and recent activity for selected wallets | `/api/wallets/batch?addresses=ADDRESS,ADDRESS` | `rows[].account`, each row's `receivedAt`/`stale`, and `activity` |
@@ -59,7 +69,7 @@ The CLI prints one JSON object: `{command,url,fetchedAt,data}`. Direct API respo
 | Hourly TVL, volume, open-position and PAPER charts | `/api/protocol/charts` | `series`, `intervalMs`, per-series `coverage` |
 | Average holding time and leverage | `/api/position-metrics` or `/api/wallets/ADDRESS/position-metrics` | Returned metrics and their coverage; based on indexed closed-position history |
 
-Replace `ADDRESS` with a complete 42-character `0x` hexadecimal wallet address. Asset IDs: `0` = BTC, `1` = ETH, `2` = SP500.
+Replace `ADDRESS` with a complete 42-character `0x` hexadecimal wallet address. Discover markets with `GET /api/assets` and use each row’s `symbol` and `instrument`. BTC, ETH, SP500 and ANT are examples, not an exhaustive list. IDs are local to Paperclub, not rotating Papertrade instrument IDs. The CLI resolves symbols through the same endpoint (for example `assets ANT`).
 
 The [S&P 500 view](https://papertrade.club/?view=sp500) uses `/api/rwa`. Papertrade exposure is in `pool.longOiRaw`, `pool.shortOiRaw` and `pool.totalOiRaw` with timestamp `pool.oiSourceAt`. The Hyperliquid xyz:SP500 reference market has its own clock and open interest. Use only the pool figures for Papertrade positions. Public seed contributions and accepted capital are separate amounts.
 
@@ -101,7 +111,7 @@ node paperclub.mjs leaderboard --metric trades --page 0 --pretty
 node paperclub.mjs liquidations --asset BTC --pretty
 ```
 
-For BTC, ETH or SP500, use the matching entry in `/api/assets`. Report `activity.counts.total` and the actual `activity.windowFrom` / `windowTo` bounds. For the combined BTC+ETH count, sum those two totals only when both activities are available and both window bounds match. Include the stale state and coverage in the answer.
+For any listed symbol, use the matching entry in `/api/assets`. Report `activity.counts.total` and the actual `activity.windowFrom` / `windowTo` bounds. For the combined BTC+ETH count, sum those two totals only when both activities are available and both window bounds match. Include the stale state and coverage in the answer.
 
 These counts mean **observed executions**, including opens, closes and liquidations. They are not unique positions, round trips, wallet counts or a guaranteed complete protocol ledger.
 
@@ -118,7 +128,7 @@ Supported windows today:
 
 Do not count `/api/overview.trades`, `activity.recent`, liquidation `items`, leaderboard rows, or market-view trades as a full total. These are limited lists. `assets BTC` in the CLI selects the capped recent market view, not BTC's full 24-hour count; use `assets` and select BTC from the response.
 
-For chart highlights, `/api/assets/0/market?window=15m` (BTC), `/api/assets/1/market?window=15m` (ETH) or `/api/assets/2/market?window=15m` (SP500) accepts `window=5m|15m|1h`, defaulting to `1h`. Its optional `chartSample` contains up to two large, priced observations per time bucket across the selected window (at most 62 trades), with explicit bounds and `partial: true`. These are sampled highlights, **not execution counts for that window**. The separate `trades` list remains capped at 200 recent observations. If `chartSample` is absent, window-wide highlights are unavailable; do not infer them from the recent list.
+For chart highlights, `/api/assets/{instrument}/market?window=15m` accepts `window=5m|15m|1h`, defaulting to `1h`. Its optional `chartSample` contains up to two large, priced observations per time bucket across the selected window (at most 62 trades), with explicit bounds and `partial: true`. These are sampled highlights, **not execution counts for that window**. The separate `trades` list remains capped at 200 recent observations. If `chartSample` is absent, window-wide highlights are unavailable; do not infer them from the recent list.
 
 The market endpoint also accepts `segment=all|profitable`, defaulting to `all`. Profitable filters position openings before sampling to wallets with strictly positive latest checked lifetime realized trading P&L across markets. Rewards and unrealized P&L do not qualify a wallet. This is current classification, not evidence that a wallet was profitable when it entered. `segmentCoverage` counts unique opening wallets across the retained hour and reports classification time, known/profitable/unknown counts and account receipt bounds. Account summaries older than five minutes, missing or invalid remain unknown and are excluded. Coverage remains partial. Older responses without segment metadata cannot establish a profitable cohort; never substitute the unfiltered list for it. This filter does not change the separate rolling-24h all-trader activity totals.
 

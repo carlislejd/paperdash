@@ -1,3 +1,4 @@
+import { referenceIds } from "../../../packages/shared/src/markets.js";
 import type { WalletSnapshot } from "../../../packages/shared/src/types.js";
 import {
   buildWalletMarginRisk,
@@ -64,14 +65,16 @@ export async function readWalletMarginRisk(
       ...context,
       references: [],
     });
+  // Wallet tuples carry upstream IDs. Only perpetual, non-rotating IDs are
+  // directly comparable; never map a daily position to a local catalog index.
+  const positionMarkets = referenceIds.filter(id => verifiedPositionInstrument(id) != null);
   let saved;
   try {
     saved = await (referenceCache ?? headsCache(store)).read(
       "heads",
       async () => {
         const rows = await store.getMany<unknown>([
-          "market:0",
-          "market:1",
+          ...positionMarkets.map(id => `market:${id}`),
           "market-connection",
           "collector-heartbeat",
         ]);
@@ -107,7 +110,7 @@ export async function readWalletMarginRisk(
     delayed(heartbeat?.at, now, 30000) ||
     Boolean(errors?.["market-quotes"] || errors?.["asset-live"]);
   const references: RiskReference[] = [];
-  for (const instrumentId of [0, 1, 2]) {
+  for (const instrumentId of positionMarkets) {
     const row = saved[`market:${instrumentId}`];
     const market = object(row?.value);
     const price = object(market?.price);

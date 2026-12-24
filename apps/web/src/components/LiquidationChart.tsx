@@ -1,3 +1,4 @@
+import { marketLabel } from "../../../../packages/shared/src/markets";
 import { useState } from "react";
 import type { LiquidationsResponse } from "../../../../packages/shared/src/types";
 import { ChartCard } from "./ChartCard";
@@ -36,7 +37,7 @@ export function LiquidationChart({
     })) ?? [];
   const segments = assets.map((asset, index) => ({
     id: String(asset),
-    label: asset === 0 ? "BTC" : asset === 1 ? "ETH" : `Asset ${asset}`,
+    label: marketLabel(asset, data?.markets?.find(m => m.instrument === asset)?.symbol),
     color: (asset === 0 || (asset !== 1 && index % 2 === 0)
       ? "lavender"
       : "green") as ChartColor,
@@ -55,7 +56,7 @@ export function LiquidationChart({
   url.hash = "";
   url.searchParams.set("view", "liquidations");
   url.searchParams.set("chart", id);
-  if (instrument === "0" || instrument === "1")
+  if (instrument !== "all")
     url.searchParams.set("instrument", instrument);
   const to = hourly?.to ?? data?.windowTo ?? Date.now();
   const from = hourly?.from ?? to - 24 * HOUR_MS;

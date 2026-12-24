@@ -1,3 +1,4 @@
+import { marketLabel } from "../../../../packages/shared/src/markets";
 import { useEffect, useState } from "react";
 import type { FollowedWallet } from "../lib/following-storage";
 import { useFollowingData } from "../lib/use-following-data";
@@ -295,13 +296,7 @@ export function FollowingView({
                           : trade.kind === "close"
                             ? "Closed"
                             : "Opened"}{" "}
-                        {trade.instrument === 0
-                          ? "BTC"
-                          : trade.instrument === 1
-                            ? "ETH"
-                            : trade.instrument === 2
-                              ? "SP500"
-                              : `Asset ${trade.instrument}`}{" "}
+                        {marketLabel(trade.instrument, trade.symbol)}{" "}
                         <span
                           className={
                             trade.side === "long" ? "positive" : "negative"

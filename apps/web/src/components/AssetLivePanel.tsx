@@ -1,3 +1,4 @@
+import { marketLabel } from "../../../../packages/shared/src/markets";
 import { useState } from "react";
 import type {
   MarketActivity,
@@ -37,7 +38,7 @@ export function MarketPanel({ instrument, connected, onWallet, panel }: PanelPro
       <AnalyticsNotice error={market.error} hasData={Boolean(market.data)} />
       <AssetTradeGraph
         instrument={instrument}
-        symbol={instrument === 2 ? "SP500" : instrument === 1 ? "ETH" : "BTC"}
+        symbol={marketLabel(instrument, market.data?.symbol)}
         points={market.points}
         trades={market.trades}
         chartSample={market.chartSample}

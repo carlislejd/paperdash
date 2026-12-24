@@ -1,3 +1,4 @@
+import { referenceIds } from "../../../packages/shared/src/markets.js";
 import { rollbackPg } from "./pg-deadline.js";
 import type { DatabaseSync } from "node:sqlite";
 import type { Pool } from "pg";
@@ -77,7 +78,7 @@ const sqlPg = (sql: string) => {
 };
 function quoteStatement(prefix: string, value: MarketQuote) {
   if (
-    ![0, 1, 2].includes(value.instrument) ||
+    !referenceIds.includes(value.instrument) ||
     !Number.isSafeInteger(value.sourceAt) ||
     value.sourceAt < 0 ||
     !Number.isSafeInteger(value.receivedAt) ||

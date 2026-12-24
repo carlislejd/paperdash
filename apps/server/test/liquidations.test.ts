@@ -208,6 +208,7 @@ describe("incremental observed liquidations", () => {
         { instrument: 0, count: 1, notionalUsd: 10000000000 },
         { instrument: 1, count: 1, notionalUsd: 7 },
         { instrument: 2, count: 0, notionalUsd: 0 },
+        { instrument: 3, count: 0, notionalUsd: 0 },
       ],
     });
     expect(all.hourly.buckets.at(-1)).toMatchObject({
@@ -216,6 +217,7 @@ describe("incremental observed liquidations", () => {
         { instrument: 0, count: 1, notionalUsd: 10000000000.5 },
         { instrument: 1, count: 1, notionalUsd: 3 },
         { instrument: 2, count: 0, notionalUsd: 0 },
+        { instrument: 3, count: 0, notionalUsd: 0 },
       ],
     });
     expect(all.hourly.buckets.slice(1, -1).every((b) => !b.partial)).toBe(true);
@@ -236,6 +238,14 @@ describe("incremental observed liquidations", () => {
     );
     expect(eth.day.notionalUsd).toBe(10);
   });
+  it("keeps all-market totals even if new listings exceed the chart limit", async () => {
+    const { insert, liquidations } = setup();
+    for (let instrument = 0; instrument < 35; instrument++)
+      insert(event(`stream:${instrument}`, { instrument }));
+    const stats = await liquidations.stats(undefined, at);
+    expect(stats.day.count).toBe(35);
+    expect(stats.hourly).toBeUndefined();
+  });
   it("retains cross-source multiplicity and additional observed asset IDs in the hourly totals", async () => {
     const { insert, liquidations } = setup();
     for (const instrument of [0, 1, 7]) {
@@ -254,6 +264,7 @@ describe("incremental observed liquidations", () => {
       { instrument: 0, count: 3, notionalUsd: 30000000000 },
       { instrument: 1, count: 3, notionalUsd: 30000000000 },
       { instrument: 2, count: 0, notionalUsd: 0 },
+      { instrument: 3, count: 0, notionalUsd: 0 },
       { instrument: 7, count: 3, notionalUsd: 30000000000 },
     ]);
     expect(stats.day.count).toBe(9);
@@ -283,6 +294,7 @@ describe("incremental observed liquidations", () => {
         { instrument: 0, count: 1, notionalUsd: 1 },
         { instrument: 1, count: 0, notionalUsd: 0 },
         { instrument: 2, count: 0, notionalUsd: 0 },
+        { instrument: 3, count: 0, notionalUsd: 0 },
       ],
     });
     expect(stats.hourly.buckets.at(-1)).toMatchObject({
@@ -291,6 +303,7 @@ describe("incremental observed liquidations", () => {
         { instrument: 0, count: 1, notionalUsd: 1 },
         { instrument: 1, count: 0, notionalUsd: 0 },
         { instrument: 2, count: 0, notionalUsd: 0 },
+        { instrument: 3, count: 0, notionalUsd: 0 },
       ],
     });
   });

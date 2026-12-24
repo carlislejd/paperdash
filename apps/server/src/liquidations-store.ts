@@ -1,3 +1,4 @@
+import { referenceIds } from "../../../packages/shared/src/markets.js";
 import { rollbackPg } from "./pg-deadline.js";
 import type { DatabaseSync } from "node:sqlite";
 import type { Pool, PoolClient } from "pg";
@@ -23,7 +24,7 @@ export interface LiquidationsStore {
     hour: LiquidationTotals;
     day: LiquidationTotals;
     coverage: Coverage;
-    hourly: NonNullable<LiquidationsResponse["hourly"]>;
+    hourly?: LiquidationsResponse["hourly"];
   }>;
   page(
     instrument?: number,
@@ -422,7 +423,7 @@ function readers(db: Reader): Pick<LiquidationsStore, "stats" | "page"> {
       if (rows.length > 25 * MAX_ASSETS + 1)
         throw new Error("Liquidation hourly aggregate exceeds supported range");
       const instruments = new Set(
-        instrument === undefined ? [0, 1, 2] : [instrument],
+        instrument === undefined ? referenceIds : [instrument],
       );
       const values = new Map<
         string,
@@ -471,14 +472,13 @@ function readers(db: Reader): Pick<LiquidationsStore, "stats" | "page"> {
             ? null
             : day.estimatedMarginUsd! + total.estimatedMarginUsd!;
       }
-      if (instruments.size > MAX_ASSETS)
-        throw new Error("Too many liquidation instruments");
+      // Never publish a truncated chart as if it reconciled with all-market totals.
       checkTotals(day);
       const from = Math.max(0, now - DAY),
         start = Math.floor(from / HOUR) * HOUR;
       const lastHour = Math.floor(now / HOUR) * HOUR;
       const assets = [...instruments].sort((a, b) => a - b);
-      const hourly: NonNullable<LiquidationsResponse["hourly"]> = {
+      const hourly: LiquidationsResponse["hourly"] = assets.length > MAX_ASSETS ? undefined : {
         intervalMs: HOUR,
         from,
         to: now,

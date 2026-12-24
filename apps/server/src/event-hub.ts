@@ -9,9 +9,7 @@ import { PANEL_MANIFEST_KEY, validPanelRevisions } from "./panel-revisions.js";
 export type StreamTopic =
   | "overview"
   | "trades"
-  | "asset:0"
-  | "asset:1"
-  | "asset:2"
+  | `asset:${number}`
   | "liquidations";
 interface Frame {
   id: string;
