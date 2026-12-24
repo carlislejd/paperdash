@@ -52,6 +52,9 @@ test("cached analytics remounts keep the original expiry and manual/error/visibi
   await expect.poll(() => reads).toBe(initial + 1);
   await page.getByRole("button", { name: "Refresh", exact: true }).click();
   await expect.poll(() => reads).toBe(initial + 2);
+  // The route counter advances at request start. Let the manual response
+  // commit its expiry before advancing the fake clock while hidden.
+  await expect(page.getByRole("button", { name: "Refresh", exact: true })).toBeEnabled();
 
   await page.evaluate(() => {
     Object.defineProperty(document, "hidden", {
